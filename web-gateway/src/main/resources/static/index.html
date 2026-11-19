@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f6cbd">
+    <title>AK Dental | Rendez-vous en ligne</title>
+    <link rel="icon" href="/assets/mark.png">
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/assets/lucide.js" defer></script>
+    <script src="/app.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="shell topbar-inner">
+            <a class="brand" href="#accueil" aria-label="AK Dental, accueil">
+                <img src="/assets/mark.png" alt="" width="40" height="36">
+                <span>AK <b>Dental</b></span>
+            </a>
+            <nav id="main-nav" aria-label="Navigation principale"></nav>
+        </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+        <section id="patient-view">
+            <section class="hero" aria-labelledby="welcome">
+                <div class="shell hero-inner">
+                    <div class="hero-copy">
+                        <p class="eyebrow"><span></span> Prise de rendez-vous en ligne</p>
+                        <h1 id="welcome">Votre sourire,<br><em>notre priorité.</em></h1>
+                        <p>Choisissez votre dentiste, consultez ses disponibilités et réservez votre consultation en quelques clics.</p>
+                        <a class="button primary" href="#recherche">Trouver un dentiste <i data-lucide="arrow-right"></i></a>
+                    </div>
+                    <div class="hero-media">
+                        <img src="/assets/cabinet.jpg" alt="Salle de consultation du cabinet dentaire" width="678" height="452">
+                        <a class="photo-note" href="#recherche">
+                            <span class="icon-box"><i data-lucide="calendar-check"></i></span>
+                            <span><strong>Créneaux en ligne</strong><small>Consultez les disponibilités</small></span>
+                            <i data-lucide="chevron-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="shell directory" id="recherche" aria-labelledby="directory-title">
+                <form class="filter-bar" id="search-form">
+                    <label><span>Spécialité</span><span class="input-icon"><i data-lucide="stethoscope"></i><select id="specialty"><option value="">Toutes les spécialités</option></select></span></label>
+                    <label><span>Ville</span><span class="input-icon"><i data-lucide="map-pin"></i><select id="city"><option value="">Toutes les villes</option></select></span></label>
+                    <button class="button primary" type="submit"><i data-lucide="search"></i> Rechercher</button>
+                </form>
+                <div class="section-heading">
+                    <div><h2 id="directory-title">Nos dentistes</h2><p>Choisissez un praticien pour voir ses prochains créneaux.</p></div>
+                    <span id="result-count" aria-live="polite"></span>
+                </div>
+                <div class="dentist-grid" id="dentists"><p class="empty">Chargement des praticiens…</p></div>
+            </section>
+        </section>
+
+        <section class="shell workspace" id="visits-view" hidden aria-labelledby="visit-title">
+            <header class="workspace-heading">
+                <div><p class="eyebrow"><span></span> Espace patient</p><h1 id="visit-title">Mes rendez-vous</h1><p>Retrouvez vos consultations et gérez vos réservations.</p></div>
+                <a href="#recherche" class="button primary"><i data-lucide="plus"></i> Prendre rendez-vous</a>
+            </header>
+            <div class="panel" id="patient-visits"></div>
+        </section>
+
+        <section class="shell workspace" id="dentist-view" hidden aria-labelledby="dentist-title">
+            <header class="workspace-heading">
+                <div><p class="eyebrow"><span></span> Espace dentiste</p><h1 id="dentist-title">Tableau de bord</h1><p id="dentist-greeting"></p></div>
+                <button class="button primary" id="add-availability" type="button"><i data-lucide="plus"></i> Ajouter des horaires</button>
+            </header>
+            <div class="summary-grid" id="summary"></div>
+            <section class="panel agenda-panel" aria-label="Agenda">
+                <div class="tabs" role="group" aria-label="Vue de l’agenda">
+                    <button class="tab" type="button" data-tab="visits" aria-pressed="true"><i data-lucide="calendar-check"></i> Rendez-vous</button>
+                    <button class="tab" type="button" data-tab="slots" aria-pressed="false"><i data-lucide="clock"></i> Disponibilités</button>
+                </div>
+                <div class="section-heading agenda-heading">
+                    <div><h2 id="agenda-title">Consultations programmées</h2><p id="agenda-note"></p></div>
+                    <label><span>Filtrer par date</span><input type="date" id="agenda-date"></label>
+                </div>
+                <div id="agenda-content"></div>
+            </section>
+        </section>
+    </main>
+
+    <footer><div class="shell footer-inner"><span>AK Dental</span><a href="#accueil">Accueil patient</a><a href="#dentiste">Espace dentiste</a></div></footer>
+
+    <dialog id="dialog" aria-labelledby="dialog-title">
+        <div class="dialog-inner">
+            <header class="dialog-heading"><div><h2 id="dialog-title"></h2><p id="dialog-note"></p></div><button id="close-dialog" type="button" class="icon-button" aria-label="Fermer"><i data-lucide="x"></i></button></header>
+            <div id="dialog-content"></div>
+            <p id="dialog-error" class="error" role="alert" hidden></p>
+        </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

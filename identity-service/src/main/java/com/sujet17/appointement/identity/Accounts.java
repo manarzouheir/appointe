@@ -1,0 +1,104 @@
+package com.sujet17.appointement.identity;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/internal/accounts")
+class Accounts {
+    private final JdbcTemplate database;
+    private final String internalKey;
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final String dummyHash = encoder.encode("invalid-account");
+
+    Accounts(JdbcTemplate database, @Value("${app.internal-key}") String internalKey) {
+        this.database = database;
+        this.internalKey = internalKey;
+    }
+
+    record User(long id, String name, String email, String role) {}
+    record Login(String email, String password) {}
+    record Registration(String name, String email, String password) {}
+    private record StoredUser(User user, String hash) {}
+
+    @Bean
+    ApplicationRunner demoAccounts(@Value("${app.demo}") boolean demo,
+                                   @Value("${app.demo-password}") String password) {
+        return args -> {
+            if (!demo || database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=1", Integer.class) > 0) {
+                return;
+            }
+            String hash = encoder.encode(password);
+            database.batchUpdate("INSERT INTO accounts VALUES (?,?,?,?,?)", List.of(
+                new Object[]{1L, "Nora El Mansouri", "patient@demo.test", hash, "PATIENT"},
+                new Object[]{2L, "Amine Karim", "dentiste@demo.test", hash, "DENTIST"},
+                new Object[]{3L, "Salma Bennani", "salma@demo.test", hash, "DENTIST"},
+                new Object[]{4L, "Yassine Idrissi", "yassine@demo.test", hash, "DENTIST"}
+            ));
+        };
+    }
+
+    @PostMapping("/login")
+    User login(@RequestHeader("X-Internal-Key") String key, @RequestBody Login input) {
+        authorize(key);
+        String email = email(input.email());
+        String password = password(input.password(), 1);
+        var users = database.query("""
+                SELECT id, full_name, email, role, password_hash FROM accounts WHERE email=?
+                """, (rs, index) -> new StoredUser(new User(rs.getLong("id"), rs.getString("full_name"),
+                    rs.getString("email"), rs.getString("role")), rs.getString("password_hash")), email);
+        var account = users.isEmpty() ? null : users.getFirst();
+        if (!encoder.matches(password, account == null ? dummyHash : account.hash()) || account == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants incorrects.");
+        }
+        return account.user();
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    void register(@RequestHeader("X-Internal-Key") String key, @RequestBody Registration input) {
+        authorize(key);
+        if (input.name() == null || input.name().isBlank() || input.name().strip().length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Saisissez un nom de 1 à 100 caractères.");
+        }
+        try {
+            database.update("INSERT INTO accounts(full_name,email,password_hash,role) VALUES (?,?,?,'PATIENT')",
+                input.name().strip(), email(input.email()), encoder.encode(password(input.password(), 12)));
+        } catch (DuplicateKeyException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette adresse e-mail est déjà utilisée.");
+        }
+    }
+
+    private void authorize(String key) {
+        if (!MessageDigest.isEqual(internalKey.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private String email(String email) {
+        if (email == null || email.strip().length() > 254 || !email.strip().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adresse e-mail invalide.");
+        }
+        return email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private String password(String password, int minimum) {
+        if (password == null || password.length() < minimum ||
+                password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mot de passe invalide (12 caractères minimum à l’inscription, 72 octets maximum).");
+        }
+        return password;
+    }
+}
