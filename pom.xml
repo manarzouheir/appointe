@@ -16,5 +16,9 @@
         <module>identity-service</module>
         <module>appointment-service</module>
         <module>web-gateway</module>
+            <module>doctor-service</module>
+        <module>assistant-service</module>
+        <module>notification-service</module>
+        <module>discovery-server</module>
     </modules>
 </project>
