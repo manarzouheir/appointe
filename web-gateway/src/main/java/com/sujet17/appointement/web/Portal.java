@@ -24,11 +24,13 @@ class Portal {
     private final RestClient identity;
     private final RestClient appointments;
     private final RestClient doctors;
+    private final RestClient assistant;
     private final boolean demo;
 
     Portal(@Value("${app.identity-url}") String identityUrl,
            @Value("${app.appointment-url}") String appointmentUrl,
            @Value("${app.doctor-url}") String doctorUrl,
+           @Value("${ASSISTANT_URL:http://127.0.0.1:8083}") String assistantUrl,
            @Value("${app.internal-key}") String key,
            @Value("${app.demo}") boolean demo,
            @Value("${app.demo-password}") String demoPassword) {
@@ -39,6 +41,9 @@ class Portal {
         identity = client(factory, identityUrl, key);
         appointments = client(factory, appointmentUrl, key);
         doctors = client(factory, doctorUrl, key);
+        var aiFactory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+        aiFactory.setReadTimeout(Duration.ofSeconds(65));
+        assistant=client(aiFactory,assistantUrl,key);
     }
 
     private RestClient client(JdkClientHttpRequestFactory factory, String url, String key) {
@@ -87,6 +92,12 @@ class Portal {
         }
     }
 
+    @PostMapping("/assistant")
+    ResponseEntity<byte[]> assistant(@RequestHeader("X-Portal-Request") String marker,@RequestBody byte[] input,HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return assistant.post().uri("/internal/assistant").header("X-User",Long.toString(user.id())).header("X-Role",user.role()).contentType(MediaType.APPLICATION_JSON).body(input).retrieve().toEntity(byte[].class);
+    }
     @GetMapping("/dentists")
     ResponseEntity<byte[]> dentists() {
         return doctors.get().uri("/internal/doctors").retrieve().toEntity(byte[].class);
