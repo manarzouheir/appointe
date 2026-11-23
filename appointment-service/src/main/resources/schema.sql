@@ -1,13 +1,6 @@
-CREATE TABLE IF NOT EXISTS dentists (
-    id BIGINT PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    specialty VARCHAR(100) NOT NULL,
-    city VARCHAR(100) NOT NULL,
-    initials VARCHAR(6) NOT NULL
-);
 CREATE TABLE IF NOT EXISTS slots (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    dentist_id BIGINT NOT NULL REFERENCES dentists(id),
+    dentist_id BIGINT NOT NULL,
     starts_at TIMESTAMP NOT NULL,
     retired BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (dentist_id, starts_at)

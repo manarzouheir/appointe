@@ -1,0 +1,2 @@
+# Migration
+Le nouveau schéma ne contient plus la table dentists. Pour les bases existantes, exporter les profils vers doctor-service, retirer la contrainte FK de slots vers dentists, puis supprimer la table dentists après vérification. Ne pas supprimer les données de production. Le gateway doit router le catalogue vers doctor-service et les recommandations vers assistant-service. Les tests restent nécessaires.
