@@ -30,6 +30,27 @@ class AgendaApi {
         }
     }
 
+    record DoctorProfile(long id, String name, String specialty, String city) {}
+
+    @PostMapping("/doctors")
+    @ResponseStatus(HttpStatus.CREATED)
+    Agenda.Dentist addDoctor(@RequestHeader("X-Role") String role, @RequestBody DoctorProfile profile) {
+        requireRole(role, "ADMIN");
+        return agenda.addDoctor(profile.id(), profile.name(), profile.specialty(), profile.city());
+    }
+
+    @GetMapping("/admin/visits")
+    List<Agenda.Visit> allVisits(@RequestHeader("X-Role") String role) {
+        requireRole(role, "ADMIN");
+        return agenda.allVisits();
+    }
+
+    @GetMapping("/reminders")
+    List<Agenda.Visit> reminders(@RequestHeader("X-User") long user, @RequestHeader("X-Role") String role) {
+        requireRole(role, "PATIENT");
+        return agenda.upcoming(user);
+    }
+
     @GetMapping("/dentists")
     List<Agenda.Dentist> dentists() { return agenda.dentists(); }
 

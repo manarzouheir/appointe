@@ -46,9 +46,9 @@ class Agenda {
                 return;
             }
             database.batchUpdate("INSERT INTO dentists VALUES (?,?,?,?,?)", List.of(
-                new Object[]{2L, "Dr Amine Karim", "Chirurgie dentaire", "Casablanca", "AK"},
-                new Object[]{3L, "Dre Salma Bennani", "Orthodontie", "Rabat", "SB"},
-                new Object[]{4L, "Dr Yassine Idrissi", "Dentisterie générale", "Casablanca", "YI"}
+                new Object[]{2L, "Dr Amine Karim", "Médecine générale", "Casablanca", "AK"},
+                new Object[]{3L, "Dre Salma Bennani", "Cardiologie", "Rabat", "SB"},
+                new Object[]{4L, "Dr Yassine Idrissi", "Dermatologie", "Casablanca", "YI"}
             ));
             for (long dentist = 2; dentist <= 4; dentist++) {
                 for (int day = 1; day <= 10; day++) {
@@ -62,6 +62,34 @@ class Agenda {
                 }
             }
         };
+    }
+
+    @Transactional
+    public Dentist addDoctor(long id, String name, String specialty, String city) {
+        if (id <= 0 || name == null || specialty == null || city == null ||
+            name.isBlank() || specialty.isBlank() || city.isBlank() ||
+            name.strip().length() > 100 || specialty.strip().length() > 100 || city.strip().length() > 100)
+            throw error(HttpStatus.BAD_REQUEST, "Profil médecin invalide.");
+        String initials = java.util.Arrays.stream(name.strip().split("\\s+"))
+            .limit(2).map(word -> word.substring(0, 1).toUpperCase(Locale.ROOT))
+            .collect(java.util.stream.Collectors.joining());
+        try {
+            database.update("INSERT INTO dentists(id,name,specialty,city,initials) VALUES (?,?,?,?,?)",
+                id, name.strip(), specialty.strip(), city.strip(), initials);
+        } catch (DuplicateKeyException ex) {
+            throw error(HttpStatus.CONFLICT, "Ce profil existe déjà.");
+        }
+        return new Dentist(id, name.strip(), specialty.strip(), city.strip(), initials);
+    }
+
+    List<Visit> allVisits() {
+        return database.query(VISIT_QUERY + " ORDER BY a.starts_at", (rs, row) -> readVisit(rs));
+    }
+
+    List<Visit> upcoming(long patient) {
+        LocalDateTime start = now();
+        return database.query(VISIT_QUERY + " WHERE a.patient_id=? AND a.status='CONFIRMED' AND a.starts_at>? AND a.starts_at<=? ORDER BY a.starts_at",
+            (rs, row) -> readVisit(rs), patient, start, start.plusHours(24));
     }
 
     List<Dentist> dentists() {
@@ -121,7 +149,7 @@ class Agenda {
 
     private long createSlots(long dentist, LocalDateTime from, LocalDateTime until) {
         if (database.queryForObject("SELECT COUNT(*) FROM dentists WHERE id=?", Integer.class, dentist) == 0) {
-            throw error(HttpStatus.NOT_FOUND, "Profil dentiste introuvable.");
+            throw error(HttpStatus.NOT_FOUND, "Profil médecin introuvable.");
         }
         long created = 0;
         for (LocalDateTime time = from; time.isBefore(until); time = time.plusMinutes(30)) {
