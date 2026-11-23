@@ -37,16 +37,19 @@ class Accounts {
     ApplicationRunner demoAccounts(@Value("${app.demo}") boolean demo,
                                    @Value("${app.demo-password}") String password) {
         return args -> {
-            if (!demo || database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=1", Integer.class) > 0) {
+            if (!demo) {
                 return;
             }
             String hash = encoder.encode(password);
-            database.batchUpdate("INSERT INTO accounts VALUES (?,?,?,?,?)", List.of(
+            if (database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=1", Integer.class) == 0) database.batchUpdate("INSERT INTO accounts VALUES (?,?,?,?,?)", List.of(
                 new Object[]{1L, "Nora El Mansouri", "patient@demo.test", hash, "PATIENT"},
                 new Object[]{2L, "Amine Karim", "dentiste@demo.test", hash, "DENTIST"},
                 new Object[]{3L, "Salma Bennani", "salma@demo.test", hash, "DENTIST"},
                 new Object[]{4L, "Yassine Idrissi", "yassine@demo.test", hash, "DENTIST"}
             ));
+            if (database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=5", Integer.class) == 0) {
+                database.update("INSERT INTO accounts VALUES (?,?,?,?,?)", 5L, "Administration", "admin@demo.test", hash, "ADMIN");
+            }
         };
     }
 
@@ -79,6 +82,36 @@ class Accounts {
         } catch (DuplicateKeyException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette adresse e-mail est déjà utilisée.");
         }
+    }
+
+    @GetMapping("/all")
+    List<User> all(@RequestHeader("X-Internal-Key") String key, @RequestHeader("X-Role") String role) {
+        authorizeAdmin(key, role);
+        return database.query("SELECT id,full_name,email,role FROM accounts ORDER BY id",
+            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role")));
+    }
+
+    @PostMapping("/doctors")
+    @ResponseStatus(HttpStatus.CREATED)
+    User createDoctor(@RequestHeader("X-Internal-Key") String key, @RequestHeader("X-Role") String role,
+                      @RequestBody Registration input) {
+        authorizeAdmin(key, role);
+        if (input.name() == null || input.name().isBlank() || input.name().strip().length() > 100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nom invalide.");
+        String address = email(input.email());
+        try {
+            database.update("INSERT INTO accounts(full_name,email,password_hash,role) VALUES (?,?,?,'DENTIST')",
+                input.name().strip(), address, encoder.encode(password(input.password(), 12)));
+        } catch (DuplicateKeyException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Adresse déjà utilisée.");
+        }
+        return database.queryForObject("SELECT id,full_name,email,role FROM accounts WHERE email=?",
+            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role")), address);
+    }
+
+    private void authorizeAdmin(String key, String role) {
+        authorize(key);
+        if (!"ADMIN".equals(role)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
 
     private void authorize(String key) {
