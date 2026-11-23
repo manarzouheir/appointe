@@ -1,0 +1,2 @@
+# Spring Cloud Gateway MVC
+Le gateway conserve le frontend statique et les contrôleurs de session existants. Première route dynamique GET /api/public/doctors vers lb://doctor-service. Les routes protégées existantes doivent conserver leur contrôle de session et être adaptées avant de remplacer les proxies. Ne jamais exposer /internal/** publiquement. Les clients Eureka des services et les tests restent nécessaires.
