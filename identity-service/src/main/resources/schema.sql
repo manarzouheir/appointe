@@ -3,5 +3,5 @@ CREATE TABLE IF NOT EXISTS accounts (
     full_name VARCHAR(100) NOT NULL,
     email VARCHAR(254) NOT NULL UNIQUE,
     password_hash VARCHAR(100) NOT NULL,
-    role VARCHAR(15) NOT NULL CHECK (role IN ('PATIENT', 'DENTIST'))
+    role VARCHAR(15) NOT NULL CHECK (role IN ('PATIENT', 'DENTIST', 'ADMIN'))
 );
