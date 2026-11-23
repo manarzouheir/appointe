@@ -46,7 +46,7 @@ class Portal {
                 .defaultHeader("X-Internal-Key", key).build();
     }
 
-    record User(long id, String name, String email, String role) {}
+    record User(long id, String name, String email, String role, boolean active, long sessionVersion) {}
     record SlotChoice(long slotId) {}
     record Reservation(long slotId, String patientName) {}
 
@@ -156,9 +156,29 @@ class Portal {
         requireAdmin(request);
         return identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().toEntity(byte[].class);
     }
-    @GetMapping("/admin/visits")
+    @GetMapping({"/admin/visits","/admin/appointments"})
     ResponseEntity<byte[]> adminVisits(HttpServletRequest request) {
         return forward(HttpMethod.GET,"/admin/visits",requireAdmin(request),null);
+    }
+    @GetMapping("/admin/patients")
+    User[] patients(HttpServletRequest request) {
+        requireAdmin(request);
+        return java.util.Arrays.stream(identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().body(User[].class)).filter(u->"PATIENT".equals(u.role())).toArray(User[]::new);
+    }
+    @GetMapping("/admin/doctors")
+    User[] doctorAccounts(HttpServletRequest request) {
+        requireAdmin(request);
+        return java.util.Arrays.stream(identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().body(User[].class)).filter(u->"DENTIST".equals(u.role())).toArray(User[]::new);
+    }
+    @PatchMapping("/admin/doctors/{id}/status")
+    ResponseEntity<Void> doctorStatus(@RequestHeader("X-Portal-Request") String marker,@PathVariable long id,@RequestBody byte[] input,HttpServletRequest request) {
+        requireAdmin(request);
+        return identity.patch().uri("/internal/accounts/doctors/{id}/status",id).header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON).body(input).retrieve().toBodilessEntity();
+    }
+    @PutMapping("/admin/doctors/{id}/password")
+    ResponseEntity<Void> doctorPassword(@RequestHeader("X-Portal-Request") String marker,@PathVariable long id,@RequestBody byte[] input,HttpServletRequest request) {
+        requireAdmin(request);
+        return identity.put().uri("/internal/accounts/doctors/{id}/password",id).header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON).body(input).retrieve().toBodilessEntity();
     }
     record DoctorInput(String name,String email,String password,String specialty,String city){}
     @PostMapping("/admin/doctors")
@@ -215,7 +235,12 @@ class Portal {
 
     private User currentUser(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        return session == null ? null : (User) session.getAttribute("user");
+        if(session==null) return null;
+        User user=(User)session.getAttribute("user");
+        if(user==null) return null;
+        User fresh=identity.get().uri("/internal/accounts/{id}/session",user.id()).retrieve().body(User.class);
+        if(fresh==null || !fresh.active() || fresh.sessionVersion()!=user.sessionVersion()){session.invalidate();return null;}
+        return fresh;
     }
 
     private User requireUser(HttpServletRequest request) {

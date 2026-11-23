@@ -28,7 +28,7 @@ class Accounts {
         this.internalKey = internalKey;
     }
 
-    record User(long id, String name, String email, String role) {}
+    record User(long id, String name, String email, String role, boolean active, long sessionVersion) {}
     record Login(String email, String password) {}
     record Registration(String name, String email, String password) {}
     private record StoredUser(User user, String hash) {}
@@ -41,14 +41,14 @@ class Accounts {
                 return;
             }
             String hash = encoder.encode(password);
-            if (database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=1", Integer.class) == 0) database.batchUpdate("INSERT INTO accounts VALUES (?,?,?,?,?)", List.of(
+            if (database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=1", Integer.class) == 0) database.batchUpdate("INSERT INTO accounts(id,full_name,email,password_hash,role) VALUES (?,?,?,?,?)", List.of(
                 new Object[]{1L, "Nora El Mansouri", "patient@demo.test", hash, "PATIENT"},
                 new Object[]{2L, "Amine Karim", "dentiste@demo.test", hash, "DENTIST"},
                 new Object[]{3L, "Salma Bennani", "salma@demo.test", hash, "DENTIST"},
                 new Object[]{4L, "Yassine Idrissi", "yassine@demo.test", hash, "DENTIST"}
             ));
             if (database.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=5", Integer.class) == 0) {
-                database.update("INSERT INTO accounts VALUES (?,?,?,?,?)", 5L, "Administration", "admin@demo.test", hash, "ADMIN");
+                database.update("INSERT INTO accounts(id,full_name,email,password_hash,role) VALUES (?,?,?,?,?)", 5L, "Administration", "admin@demo.test", hash, "ADMIN");
             }
         };
     }
@@ -59,13 +59,14 @@ class Accounts {
         String email = email(input.email());
         String password = password(input.password(), 1);
         var users = database.query("""
-                SELECT id, full_name, email, role, password_hash FROM accounts WHERE email=?
+                SELECT id, full_name, email, role, password_hash, active, session_version FROM accounts WHERE email=?
                 """, (rs, index) -> new StoredUser(new User(rs.getLong("id"), rs.getString("full_name"),
-                    rs.getString("email"), rs.getString("role")), rs.getString("password_hash")), email);
+                    rs.getString("email"), rs.getString("role"), rs.getBoolean("active"), rs.getLong("session_version")), rs.getString("password_hash")), email);
         var account = users.isEmpty() ? null : users.getFirst();
         if (!encoder.matches(password, account == null ? dummyHash : account.hash()) || account == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants incorrects.");
         }
+        if (!account.user().active()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Compte désactivé.");
         return account.user();
     }
 
@@ -87,8 +88,8 @@ class Accounts {
     @GetMapping("/all")
     List<User> all(@RequestHeader("X-Internal-Key") String key, @RequestHeader("X-Role") String role) {
         authorizeAdmin(key, role);
-        return database.query("SELECT id,full_name,email,role FROM accounts ORDER BY id",
-            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role")));
+        return database.query("SELECT id,full_name,email,role,active,session_version FROM accounts ORDER BY id",
+            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role"), rs.getBoolean("active"), rs.getLong("session_version")));
     }
 
     @PostMapping("/doctors")
@@ -105,10 +106,30 @@ class Accounts {
         } catch (DuplicateKeyException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Adresse déjà utilisée.");
         }
-        return database.queryForObject("SELECT id,full_name,email,role FROM accounts WHERE email=?",
-            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role")), address);
+        return database.queryForObject("SELECT id,full_name,email,role,active,session_version FROM accounts WHERE email=?",
+            (rs, row) -> new User(rs.getLong("id"), rs.getString("full_name"), rs.getString("email"), rs.getString("role"), rs.getBoolean("active"), rs.getLong("session_version")), address);
     }
 
+    record Status(Boolean active) {}
+    record Reset(String password) {}
+    @GetMapping("/{id}/session")
+    User session(@RequestHeader("X-Internal-Key") String key,@PathVariable long id) {
+        authorize(key);
+        return database.query("SELECT id,full_name,email,role,active,session_version FROM accounts WHERE id=?", (rs,n)->new User(rs.getLong("id"),rs.getString("full_name"),rs.getString("email"),rs.getString("role"),rs.getBoolean("active"),rs.getLong("session_version")),id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+    @PatchMapping("/doctors/{id}/status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void status(@RequestHeader("X-Internal-Key") String key,@RequestHeader("X-Role") String role,@PathVariable long id,@RequestBody Status input) {
+        authorizeAdmin(key,role);
+        if(input.active()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if(database.update("UPDATE accounts SET active=?,session_version=session_version+1 WHERE id=? AND role='DENTIST'",input.active(),id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    @PutMapping("/doctors/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reset(@RequestHeader("X-Internal-Key") String key,@RequestHeader("X-Role") String role,@PathVariable long id,@RequestBody Reset input) {
+        authorizeAdmin(key,role);
+        if(database.update("UPDATE accounts SET password_hash=?,session_version=session_version+1 WHERE id=? AND role='DENTIST'",encoder.encode(password(input.password(),12)),id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
     private void authorizeAdmin(String key, String role) {
         authorize(key);
         if (!"ADMIN".equals(role)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
