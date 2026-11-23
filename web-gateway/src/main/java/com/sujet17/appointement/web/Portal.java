@@ -23,10 +23,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 class Portal {
     private final RestClient identity;
     private final RestClient appointments;
+    private final RestClient doctors;
     private final boolean demo;
 
     Portal(@Value("${app.identity-url}") String identityUrl,
            @Value("${app.appointment-url}") String appointmentUrl,
+           @Value("${app.doctor-url}") String doctorUrl,
            @Value("${app.internal-key}") String key,
            @Value("${app.demo}") boolean demo,
            @Value("${app.demo-password}") String demoPassword) {
@@ -36,6 +38,7 @@ class Portal {
         factory.setReadTimeout(Duration.ofSeconds(8));
         identity = client(factory, identityUrl, key);
         appointments = client(factory, appointmentUrl, key);
+        doctors = client(factory, doctorUrl, key);
     }
 
     private RestClient client(JdkClientHttpRequestFactory factory, String url, String key) {
@@ -86,7 +89,7 @@ class Portal {
 
     @GetMapping("/dentists")
     ResponseEntity<byte[]> dentists() {
-        return forward(HttpMethod.GET, "/dentists", null, null);
+        return doctors.get().uri("/internal/doctors").retrieve().toEntity(byte[].class);
     }
 
     @GetMapping("/dentists/{id}/slots")
@@ -141,6 +144,46 @@ class Portal {
     ResponseEntity<byte[]> removeSlot(@RequestHeader("X-Portal-Request") String marker,
                                       @PathVariable long id, HttpServletRequest request) {
         return forward(HttpMethod.DELETE, "/schedule/" + id, requireUser(request), null);
+    }
+
+    private User requireAdmin(HttpServletRequest request) {
+        User user = requireUser(request);
+        if (!"ADMIN".equals(user.role())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return user;
+    }
+    @GetMapping("/admin/accounts")
+    ResponseEntity<byte[]> adminAccounts(HttpServletRequest request) {
+        requireAdmin(request);
+        return identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().toEntity(byte[].class);
+    }
+    @GetMapping("/admin/visits")
+    ResponseEntity<byte[]> adminVisits(HttpServletRequest request) {
+        return forward(HttpMethod.GET,"/admin/visits",requireAdmin(request),null);
+    }
+    record DoctorInput(String name,String email,String password,String specialty,String city){}
+    @PostMapping("/admin/doctors")
+    ResponseEntity<?> createDoctor(@RequestHeader("X-Portal-Request") String marker,@RequestBody DoctorInput input,HttpServletRequest request) {
+        requireAdmin(request);
+        if(input.specialty()==null||input.specialty().isBlank()||input.specialty().length()>100||input.city()==null||input.city().isBlank()||input.city().length()>100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Spécialité ou ville invalide.");
+        if(input.name()==null||input.email()==null||input.password()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        User account=identity.post().uri("/internal/accounts/doctors").header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("name",input.name(),"email",input.email(),"password",input.password())).retrieve().body(User.class);
+        try {
+            return doctors.post().uri("/internal/doctors").header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("id",account.id(),"name",account.name(),"specialty",input.specialty(),"city",input.city())).retrieve().toEntity(byte[].class);
+        } catch (org.springframework.web.client.RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Compte créé (ID "+account.id()+"), profil à compléter après rétablissement du service.");
+        }
+    }
+    @PostMapping("/admin/profiles")
+    ResponseEntity<byte[]> completeProfile(@RequestHeader("X-Portal-Request") String marker,@RequestBody Map<String,Object> input,HttpServletRequest request) {
+        requireAdmin(request);
+        User[] accounts=identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().body(User[].class);
+        String id=String.valueOf(input.get("id"));
+        User account=java.util.Arrays.stream(accounts).filter(u->Long.toString(u.id()).equals(id)&&"DENTIST".equals(u.role())).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return doctors.post().uri("/internal/doctors").header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("id",account.id(),"name",account.name(),"specialty",String.valueOf(input.getOrDefault("specialty","")),"city",String.valueOf(input.getOrDefault("city","")))).retrieve().toEntity(byte[].class);
     }
 
     private ResponseEntity<byte[]> forward(HttpMethod method, String path, User user, Object input) {
