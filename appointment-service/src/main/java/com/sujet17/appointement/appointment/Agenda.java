@@ -23,7 +23,16 @@ class Agenda {
     private static final ZoneId ZONE = ZoneId.of("Africa/Casablanca");
     private final JdbcTemplate database;
 
-    Agenda(JdbcTemplate database) { this.database = database; }
+    private final org.springframework.web.client.RestClient doctors;
+    Agenda(JdbcTemplate database, @Value("${app.doctor-url}") String url, @Value("${app.internal-key}") String key) {
+        this.database = database;
+        var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        this.doctors = org.springframework.web.client.RestClient.builder().baseUrl(url).requestFactory(factory).defaultHeader("X-Internal-Key",key).build();
+    }
+    private Dentist doctor(long id) {
+        return doctors.get().uri("/internal/doctors/{id}",id).retrieve().body(Dentist.class);
+    }
 
     record Dentist(long id, String name, String specialty, String city, String initials) {}
     record Slot(long id, long dentistId, LocalDateTime startsAt, boolean booked) {}
@@ -35,21 +44,16 @@ class Agenda {
             FROM slots s
             """;
     private static final String VISIT_QUERY = """
-            SELECT a.id,a.slot_id,s.dentist_id,d.name,a.patient_name,a.starts_at,a.status
-            FROM appointments a JOIN slots s ON s.id=a.slot_id JOIN dentists d ON d.id=s.dentist_id
+            SELECT a.id,a.slot_id,s.dentist_id,a.patient_name,a.starts_at,a.status
+            FROM appointments a JOIN slots s ON s.id=a.slot_id
             """;
 
     @Bean
     ApplicationRunner demoAgenda(@Value("${app.demo}") boolean demo) {
         return args -> {
-            if (!demo || database.queryForObject("SELECT COUNT(*) FROM dentists", Integer.class) > 0) {
+            if (!demo || database.queryForObject("SELECT COUNT(*) FROM slots", Integer.class) > 0) {
                 return;
             }
-            database.batchUpdate("INSERT INTO dentists VALUES (?,?,?,?,?)", List.of(
-                new Object[]{2L, "Dr Amine Karim", "Chirurgie dentaire", "Casablanca", "AK"},
-                new Object[]{3L, "Dre Salma Bennani", "Orthodontie", "Rabat", "SB"},
-                new Object[]{4L, "Dr Yassine Idrissi", "Dentisterie générale", "Casablanca", "YI"}
-            ));
             for (long dentist = 2; dentist <= 4; dentist++) {
                 for (int day = 1; day <= 10; day++) {
                     LocalDate date = LocalDate.now(ZONE).plusDays(day);
@@ -64,10 +68,16 @@ class Agenda {
         };
     }
 
-    List<Dentist> dentists() {
-        return database.query("SELECT * FROM dentists ORDER BY id", (rs, row) ->
-                new Dentist(rs.getLong("id"), rs.getString("name"), rs.getString("specialty"),
-                    rs.getString("city"), rs.getString("initials")));
+    List<Visit> allVisits() {
+        return database.query(VISIT_QUERY + " ORDER BY a.starts_at", (rs,row)->readVisit(rs));
+    }
+    List<Visit> upcoming(long patient) {
+        return database.query(VISIT_QUERY + " WHERE a.patient_id=? AND a.status='CONFIRMED' AND a.starts_at>? AND a.starts_at<=? ORDER BY a.starts_at",
+            (rs,row)->readVisit(rs),patient,now(),now().plusHours(24));
+    }
+    List<LocalDateTime> history(long patient) {
+        return database.query("SELECT starts_at FROM appointments WHERE patient_id=? AND status='CONFIRMED' AND starts_at<? ORDER BY starts_at DESC LIMIT 20",
+            (rs,row)->rs.getObject(1,LocalDateTime.class),patient,now());
     }
 
     List<Slot> available(long dentist, Long patient, String preference, boolean recommended) {
@@ -77,20 +87,7 @@ class Agenda {
                 AND NOT EXISTS(SELECT 1 FROM appointments a WHERE a.patient_id=? AND a.active_start=s.starts_at)
                 ORDER BY s.starts_at
                 """, (rs, row) -> readSlot(rs), dentist, now(), now().plusDays(60), patient);
-        if (!recommended) {
-            return slots;
-        }
-        String period = preference == null ? "" : preference.toLowerCase(Locale.ROOT);
-        List<LocalDateTime> history = patient == null ? List.of() : database.query("""
-                SELECT starts_at FROM appointments WHERE patient_id=? AND status='CONFIRMED'
-                AND starts_at<? ORDER BY starts_at DESC LIMIT 20
-                """, (rs, row) -> rs.getObject(1, LocalDateTime.class), patient, now());
-        long mornings = history.stream().filter(date -> date.getHour() < 12).count();
-        String habitual = mornings * 2 == history.size() ? "" : mornings * 2 > history.size() ? "matin" : "apres-midi";
-        return slots.stream().sorted(Comparator.comparingInt((Slot s) -> {
-            String part = s.startsAt().getHour() < 12 ? "matin" : "apres-midi";
-            return (part.equals(period) ? -2 : 0) + (part.equals(habitual) ? -1 : 0);
-        }).thenComparing(Slot::startsAt)).limit(4).toList();
+        return slots;
     }
 
     List<Slot> schedule(long dentist) {
@@ -120,9 +117,7 @@ class Agenda {
     }
 
     private long createSlots(long dentist, LocalDateTime from, LocalDateTime until) {
-        if (database.queryForObject("SELECT COUNT(*) FROM dentists WHERE id=?", Integer.class, dentist) == 0) {
-            throw error(HttpStatus.NOT_FOUND, "Profil dentiste introuvable.");
-        }
+        doctor(dentist);
         long created = 0;
         for (LocalDateTime time = from; time.isBefore(until); time = time.plusMinutes(30)) {
             try {
@@ -221,9 +216,9 @@ class Agenda {
             rs.getObject("starts_at", LocalDateTime.class), rs.getBoolean("booked"));
     }
 
-    private static Visit readVisit(ResultSet rs) throws SQLException {
+    private Visit readVisit(ResultSet rs) throws SQLException {
         return new Visit(rs.getLong("id"), rs.getLong("slot_id"), rs.getLong("dentist_id"),
-            rs.getString("name"), rs.getString("patient_name"),
+            doctor(rs.getLong("dentist_id")).name(), rs.getString("patient_name"),
             rs.getObject("starts_at", LocalDateTime.class), rs.getString("status"));
     }
 

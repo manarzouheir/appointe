@@ -30,8 +30,18 @@ class AgendaApi {
         }
     }
 
-    @GetMapping("/dentists")
-    List<Agenda.Dentist> dentists() { return agenda.dentists(); }
+    @GetMapping("/admin/visits")
+    List<Agenda.Visit> allVisits(@RequestHeader("X-Role") String role) {
+        requireRole(role,"ADMIN"); return agenda.allVisits();
+    }
+    @GetMapping("/reminders")
+    List<Agenda.Visit> reminders(@RequestHeader("X-User") long user,@RequestHeader("X-Role") String role) {
+        requireRole(role,"PATIENT"); return agenda.upcoming(user);
+    }
+    @GetMapping("/history")
+    List<java.time.LocalDateTime> history(@RequestHeader("X-User") long user,@RequestHeader("X-Role") String role) {
+        requireRole(role,"PATIENT"); return agenda.history(user);
+    }
 
     @GetMapping("/dentists/{dentist}/slots")
     List<Agenda.Slot> slots(@PathVariable long dentist, @RequestHeader(value="X-User", required=false) Long user,
