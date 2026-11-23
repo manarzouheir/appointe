@@ -27,7 +27,8 @@ public class AssistantApplication {
     }
     public static void main(String[] args){SpringApplication.run(AssistantApplication.class,args);}
     record Question(long doctorId,String message){}
-    record Answer(String reply,List<?> slots){}
+    record Answer(String reply,List<Slot> slots){}
+    record Slot(long id,long dentistId,java.time.LocalDateTime startsAt,boolean booked){}
     @PostMapping("/internal/assistant")
     Answer answer(@RequestHeader("X-Internal-Key") String supplied,@RequestHeader("X-User") long user,
                   @RequestHeader("X-Role") String role,@RequestBody Question question){
@@ -37,8 +38,18 @@ public class AssistantApplication {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choisissez un médecin et saisissez votre préférence.");
         String message=Normalizer.normalize(question.message().toLowerCase(Locale.ROOT),Normalizer.Form.NFD).replaceAll("\\p{M}","");
         String preference=message.contains("apres-midi")||message.contains("apres midi")||message.contains("soir")?"apres-midi":message.contains("matin")?"matin":"";
-        List<?> slots=appointments.get().uri("/internal/dentists/{id}/slots?recommended=true&preference={preference}",question.doctorId(),preference)
-            .header("X-User",Long.toString(user)).retrieve().body(List.class);
+        Slot[] available=appointments.get().uri("/internal/dentists/{id}/slots",question.doctorId())
+            .header("X-User",Long.toString(user)).retrieve().body(Slot[].class);
+        java.time.LocalDateTime[] history=appointments.get().uri("/internal/history")
+            .header("X-User",Long.toString(user)).header("X-Role",role).retrieve().body(java.time.LocalDateTime[].class);
+        var past=history==null?List.<java.time.LocalDateTime>of():Arrays.asList(history);
+        long mornings=past.stream().filter(date->date.getHour()<12).count();
+        String habitual=mornings*2==past.size()?"":mornings*2>past.size()?"matin":"apres-midi";
+        List<Slot> slots=available==null?List.of():Arrays.stream(available).filter(s->!s.booked())
+            .sorted(Comparator.comparingInt((Slot s)->{
+                String period=s.startsAt().getHour()<12?"matin":"apres-midi";
+                return (period.equals(preference)?-2:0)+(period.equals(habitual)?-1:0);
+            }).thenComparing(Slot::startsAt)).limit(4).toList();
         if(slots==null||slots.isEmpty()) return new Answer("Aucun créneau disponible pour ce médecin.",List.of());
         return new Answer("Voici les créneaux disponibles classés selon vos préférences et votre historique. Vérifiez puis confirmez votre choix.",slots);
     }
