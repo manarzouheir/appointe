@@ -25,16 +25,12 @@ class Portal {
     private final RestClient appointments;
     private final RestClient doctors;
     private final RestClient assistant;
-    private final boolean demo;
 
     Portal(@Value("${app.identity-url}") String identityUrl,
            @Value("${app.appointment-url}") String appointmentUrl,
            @Value("${app.doctor-url}") String doctorUrl,
            @Value("${ASSISTANT_URL:http://127.0.0.1:8083}") String assistantUrl,
-           @Value("${app.internal-key}") String key,
-           @Value("${app.demo}") boolean demo,
-           @Value("${app.demo-password}") String demoPassword) {
-        this.demo = demo && "DemoDental2026!".equals(demoPassword);
+           @Value("${app.internal-key}") String key) {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(8));
@@ -60,7 +56,7 @@ class Portal {
         User user = currentUser(request);
         var now = LocalDateTime.now(ZoneId.of("Africa/Casablanca"));
         return Map.of("user", user == null ? Map.of() : user, "today", now.toLocalDate(),
-                "now", now, "zone", "Africa/Casablanca", "demo", demo);
+                "now", now, "zone", "Africa/Casablanca");
     }
 
     @PostMapping("/session")

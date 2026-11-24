@@ -220,15 +220,9 @@ function authenticate(role, { fromRoute = false, after, register = false } = {})
             <label>Adresse e-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
             <label>Mot de passe<input name="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" ${register ? 'minlength="12"' : ''} maxlength="72" required></label>
             <button class="button primary" type="submit">${register ? 'Créer mon compte' : 'Se connecter'}</button>
-            ${!register && state.demo ? '<button class="button secondary" type="button" id="demo-login">Utiliser le compte de démonstration</button>' : ''}
             ${dentist ? '' : `<button class="text-button" type="button" id="toggle-register">${register ? 'J’ai déjà un compte' : 'Créer un compte patient'}</button>`}
         </form>`, close);
-    byId('demo-login')?.addEventListener('click', () => {
-        const form = byId('auth-form');
-        form.elements.email.value = dentist ? 'dentiste@demo.test' : 'patient@demo.test';
-        form.elements.password.value = 'DemoDental2026!';
-        form.requestSubmit();
-    });
+
     byId('toggle-register')?.addEventListener('click', () => authenticate(role, { fromRoute, after, register: !register }));
     handleForm('auth-form', async values => {
         if (register) await api('/register', { method: 'POST', body: values });
@@ -272,9 +266,10 @@ async function booking(dentist, visit = null) {
         <div class="recommended-box" id="recommended"></div>
         <div class="recommended-box"><h3>Créneaux du jour</h3><div id="day-slots"></div></div>`,
         () => { if (state.booking === context) state.booking = null; });
-    byId('booking-day').addEventListener('change', event => {
+    byId('booking-day').addEventListener('change', async event => {
         context.date = event.target.value;
         renderDay(context);
+        await recommendations(context);
     });
     byId('booking-preference').addEventListener('change', async event => {
         context.preference = event.target.value;
@@ -308,7 +303,14 @@ async function recommendations(context) {
     byId('recommended').innerHTML = '<h3>Créneaux recommandés</h3><p>Recherche en cours…</p>';
     try {
         const params = new URLSearchParams({ recommended: 'true', preference: context.preference });
-        const slots = await api(`/dentists/${context.dentist.id}/slots?${params}`);
+        const allSlots = await api(`/dentists/${context.dentist.id}/slots?${params}`);
+        const slots = allSlots.filter(slot => {
+            if (slot.startsAt.slice(0, 10) !== context.date) return false;
+            const hour = Number(slot.startsAt.slice(11, 13));
+            if (context.preference === "matin") return hour < 12;
+            if (context.preference === "apres-midi") return hour >= 12;
+            return true;
+        });
         if (state.booking !== context || context.phase !== 'selection' || context.refresh !== sequence) return;
         byId('recommended').innerHTML = '<h3>Créneaux recommandés</h3>'
             + (slots.length ? slotButtons(slots) : '<p>Aucune suggestion disponible.</p>');
@@ -521,7 +523,6 @@ window.addEventListener('hashchange', showRoute);
     try {
         const session = await api('/session');
         state.user = session.user.id ? session.user : null;
-        state.demo = session.demo;
     } catch (error) {
         notify(message(error));
     }
