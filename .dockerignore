@@ -1,9 +1,0 @@
-.git
-.idea
-**/target
-**/data
-**/*.mv.db
-**/*.trace.db
-**/node_modules
-**/*.log
-.env
