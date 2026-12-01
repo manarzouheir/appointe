@@ -187,6 +187,15 @@ class Portal {
         requireAdmin(request);
         return identity.put().uri("/internal/accounts/doctors/{id}/password",id).header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON).body(input).retrieve().toBodilessEntity();
     }
+    @PostMapping("/admin/patients/{id}/password")
+    ResponseEntity<byte[]> patientPassword(@RequestHeader("X-Portal-Request") String marker,
+            @PathVariable long id, HttpServletRequest request) {
+        requireAdmin(request);
+        byte[] result = identity.post().uri("/internal/accounts/patients/{id}/password", id)
+                .header("X-Role","ADMIN").retrieve().body(byte[].class);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_JSON).body(result);
+    }
     record DoctorInput(String name,String email,String password,String specialty,String city){}
     @PostMapping("/admin/doctors")
     ResponseEntity<?> createDoctor(@RequestHeader("X-Portal-Request") String marker,@RequestBody DoctorInput input,HttpServletRequest request) {

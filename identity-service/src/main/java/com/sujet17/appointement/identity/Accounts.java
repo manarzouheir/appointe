@@ -386,6 +386,23 @@ class Accounts {
         }
     }
 
+    @PostMapping("/patients/{id}/password")
+    java.util.Map<String,String> resetPatient(
+            @RequestHeader("X-Internal-Key") String key,
+            @RequestHeader("X-Role") String role,
+            @PathVariable long id) {
+        authorizeAdmin(key, role);
+        byte[] random = new byte[24];
+        new java.security.SecureRandom().nextBytes(random);
+        String secret = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        int updated = database.update("""
+                UPDATE accounts SET password_hash = ?, session_version = session_version + 1
+                WHERE id = ? AND role = 'PATIENT' AND email NOT LIKE '%@demo.test'
+                """, encoder.encode(secret), id);
+        if (updated == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return java.util.Map.of("password", secret);
+    }
+
     // Sécurité et validation
 
     private void authorizeAdmin(String key, String role) {
