@@ -1,7 +1,7 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-let aiOwner=null, aiGeneration=0;
+let aiOwner=null, aiGeneration=0, aiCriteria={};
 const state = { user: null, dentists: [], visits: [], schedule: [], tab: 'visits', booking: null };
 const icons = () => window.lucide?.createIcons();
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
@@ -74,6 +74,7 @@ function navigation() {
     if (user?.role !== 'DENTIST') {
         links += `<a href="#mes-rendez-vous"${page === 'mes-rendez-vous' ? ' aria-current="page"' : ''}>Mes rendez-vous</a>`;
     }
+    if(user?.role==='PATIENT') links += `<a href="#assistant"${page==='assistant'?' aria-current="page"':''}>${icon('message-circle')} Assistant IA</a>`;
     if (!user || user.role === 'DENTIST') {
         links += `<a href="/dentist.html">Espace dentiste</a>`;
     }
@@ -104,6 +105,15 @@ async function showRoute() {
     const page = route();
     if(state.user?.role==='DENTIST'||page==='dentiste'){location.replace('/dentist.html');return;}
     navigation();
+    const chat=page==='assistant' && state.user?.role==='PATIENT';
+    document.body.classList.toggle('assistant-active',chat);
+    byId('ai-panel').hidden=!chat;
+    if(chat){
+        byId('patient-view').hidden=true;byId('visits-view').hidden=true;
+        if(!byId('ai-log').children.length)aiBubble("Bonjour ! Quelle spécialité recherchez-vous, dans quelle ville et à quel moment ?");
+        return;
+    }
+    if(page==='assistant'){location.hash='accueil';if(!state.user)authenticate('PATIENT');return;}
     const patientVisits = page === 'mes-rendez-vous' && state.user?.role === 'PATIENT';
     const dentistWorkspace = page === 'dentiste' && state.user?.role === 'DENTIST';
     byId('patient-view').hidden = patientVisits || dentistWorkspace;
@@ -525,19 +535,14 @@ window.addEventListener('hashchange', showRoute);
 })();
 
 
-let aiCriteria={};
 function syncAssistant(){
  const id=state.user?.role==="PATIENT"?state.user.id:null;
  if(aiOwner!==id){aiOwner=id;aiGeneration++;byId("ai-log").replaceChildren();byId("ai-message").value="";aiCriteria={};byId("ai-panel").hidden=true;byId("ai-launch").setAttribute("aria-expanded","false");}
  byId("ai-launch").hidden=!id;
 }
 function aiBubble(text,kind="bot"){const n=document.createElement("p");n.className="ai-bubble "+kind;n.textContent=text;byId("ai-log").append(n);n.scrollIntoView({block:"nearest"});}
-byId("ai-launch").onclick=async()=>{
- const panel=byId("ai-panel");panel.hidden=!panel.hidden;byId("ai-launch").setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden)return;
- if(!byId("ai-log").children.length)aiBubble("Bonjour ! Indiquez la spécialité, la ville et vos préférences de rendez-vous.");
- const generation=aiGeneration;try{const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;}catch(e){aiBubble(message(e));}
-};
-byId("ai-close").onclick=()=>{byId("ai-panel").hidden=true;byId("ai-launch").setAttribute("aria-expanded","false");};
+byId("ai-launch").onclick=()=>{location.hash="assistant";};
+byId("ai-close").onclick=()=>{location.hash="accueil";};
 
 const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 byId("ai-form").onsubmit=async e=>{
@@ -562,7 +567,7 @@ byId("ai-form").onsubmit=async e=>{
  if(generation!==aiGeneration)return;
  let count=0,failed=0;
  results.forEach((r,i)=>{if(r.status!=="fulfilled"){failed++;return;}const d=matches[i],slots=r.value.slots||[];if(!slots.length)return;count+=slots.length;aiBubble(d.name+" · "+d.specialty+" · "+d.city);
- for(const slot of slots){const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent=formatDateTime(slot.startsAt)+" · Réserver";b.onclick=()=>{if(generation!==aiGeneration)return;byId("ai-close").click();const context={dentist:d,visit:null,slots:[slot]};state.booking=context;confirmBooking(context,slot);};byId("ai-log").append(b);}
+ for(const slot of slots){const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent=formatDateTime(slot.startsAt)+" · Réserver";b.onclick=()=>{if(generation!==aiGeneration)return;const context={dentist:d,visit:null,slots:[slot]};state.booking=context;confirmBooking(context,slot);};byId("ai-log").append(b);}
  });
  if(!count)aiBubble(failed?"Impossible de vérifier toutes les disponibilités. Réessayez.":"Aucun créneau libre pour ces critères. Essayez une autre date.");
  else aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
