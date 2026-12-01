@@ -544,7 +544,8 @@ const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
 const aiGroup=s=>aiSpecialtyGroups.find(g=>g.some(w=>aiHas(s,w)));
 const aiDistance=(a,b)=>{let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let row=[i];for(let t=1;t<=b.length;t++)row[t]=Math.min(row[t-1]+1,prev[t]+1,prev[t-1]+(a[i-1]===b[t-1]?0:1));prev=row;}return prev[b.length];};
 const aiTypoScore=(q,alias)=>{const a=aiWords(alias),words=aiWords(q).split(" "),n=a.split(" ").length;if(a.length<5)return Infinity;let best=Infinity;for(let i=0;i+n<=words.length;i++){const w=words.slice(i,i+n).join(" "),d=aiDistance(w,a);if(d<=(a.length>=8?2:1))best=Math.min(best,d);}return best;};
-const aiSameSpecialty=(a,b)=>aiNorm(a)===aiNorm(b)||!!(aiGroup(a)&&aiGroup(a)===aiGroup(b));
+const aiSpecialtyAliases=s=>{const w=aiWords(s),out=new Set([w,...(aiGroup(s)||[])]);for(const [from,to] of [["ologie","ologue"],["ologue","ologie"],["iatrie","iatre"],["iatre","iatrie"],["pedie","pediste"],["pediste","pedie"],["urgie","urgien"],["urgien","urgie"]]){if(w.endsWith(from)){const v=w.slice(0,-from.length)+to;out.add(v);if(to==="urgien")out.add(v+"ne");}}return [...out].filter(Boolean);};
+const aiSameSpecialty=(a,b)=>aiNorm(a)===aiNorm(b)||!!(aiGroup(a)&&aiGroup(a)===aiGroup(b))||aiSpecialtyAliases(b).some(w=>aiHas(a,w));
 byId("ai-form").onsubmit=async e=>{
  e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
@@ -558,19 +559,19 @@ byId("ai-form").onsubmit=async e=>{
  if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un médecin par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
  const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
  const q=aiNorm(question);
- let intent=null, recognized=false;
+ let intent=null, recognized=false, specialtyRecognized=false;
 
  for(const field of ["city","specialty","name"]){
  const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
  const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v))||(field==="city"&&aiCityGroups.some(g=>g.some(w=>aiHas(v,w))&&g.some(w=>aiHas(q,w)))));
- const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?(aiGroup(v)||[]):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
+ const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?aiSpecialtyAliases(v):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
  const match=exact||((!intent?.[field]&&candidates.length&&(!candidates[1]||candidates[0].score<candidates[1].score))?candidates[0].v:null);
- if(match){aiCriteria[field]=match;recognized=true;}
+ if(match){aiCriteria[field]=match;recognized=true;if(field==="specialty")specialtyRecognized=true;}
  }
  if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
  if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
  if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
- if(!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q)){
+ if((!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q))||(!specialtyRecognized&&/\b(?:un|une|voir|consulter|cherche|recherche|specialiste)\b/.test(q)&&!/\b(?:dentaire|dentiste|dentisterie|odontologie)\b/.test(q))){
 
  try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set(doctors.map(d=>d.city).filter(Boolean))],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
  if(generation!==aiGeneration)return;
