@@ -32,6 +32,7 @@ function renderOverview(visits,today){
  if(!visits.length){recent.textContent="Aucun rendez-vous enregistré";recent.className="recent-empty";}else{recent.className="";table("recent-visits",[...visits].sort((a,b)=>String(b.startsAt).localeCompare(String(a.startsAt))).slice(0,5),[["Médecin","dentist"],["Patient","patient"],["Date","startsAt"],["Statut","status"]]);}
 }
 
+function actionIcon(button,label,symbol){button.textContent=symbol;button.title=label;button.setAttribute("aria-label",label);button.style.minWidth="42px";button.style.fontSize="18px";}
 function renderDoctors(accounts,profiles,available){
  const target=el("doctors");target.replaceChildren();
  if(!available){target.textContent="Comptes indisponibles.";return;}
@@ -42,7 +43,7 @@ function renderDoctors(accounts,profiles,available){
  doctors.forEach((d,i)=>{
  const row=t.tBodies[0].rows[i];const badge=document.createElement("span");badge.className="account-badge "+(d.active?"active":"inactive");badge.textContent=d.active?"Actif":"Désactivé";row.insertCell().append(badge);
  const cell=row.insertCell();cell.className="account-actions";
- function action(label,fn){const b=document.createElement("button");b.type="button";b.className="button secondary";b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){el("status").textContent=e.message;}finally{b.disabled=false;}};cell.append(b);}
+ function action(label,fn){const b=document.createElement("button");b.type="button";b.className="button secondary";actionIcon(b,label,label==="Activer"?"✅":label==="Désactiver"?"🚫":"🔑");b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){el("status").textContent=e.message;}finally{b.disabled=false;}};cell.append(b);}
  action(d.active?"Désactiver":"Activer",async()=>{if(!confirm((d.active?"Désactiver":"Activer")+" le compte de "+d.name+" ?"))return;await api("/admin/doctors/"+d.id+"/status","PATCH",{active:!d.active});await load();});
  action("Réinitialiser le mot de passe",async()=>{const dialog=el("reset-dialog");el("reset-name").textContent=d.name;el("reset-id").value=d.id;el("reset-password").value="";el("reset-error").textContent="";dialog.showModal();});
  });
@@ -59,7 +60,7 @@ function renderPatients(accounts,available=true){
  table("accounts",patients.map((a,i)=>({...a,displayNumber:i+1,status:a.active?"Actif":"Désactivé"})),[["N°","displayNumber"],["Nom","name"],["Email","email"],["Statut","status"]]);
  const t=target.querySelector("table"),th=document.createElement("th");th.textContent="Actions";t.tHead.rows[0].append(th);
  patients.forEach((patient,i)=>{
- const button=document.createElement("button");button.type="button";button.className="button secondary";button.textContent="Réinitialiser le mot de passe";
+ const button=document.createElement("button");button.type="button";button.className="button secondary";actionIcon(button,"Réinitialiser le mot de passe","🔑");
  t.tBodies[0].rows[i].insertCell().append(button);
  button.onclick=async()=>{if(!confirm("Réinitialiser le mot de passe de "+patient.name+" ?"))return;button.disabled=true;
  try{const result=await api("/admin/patients/"+patient.id+"/password","POST");el("patient-secret").value=result.password;el("patient-copy-status").textContent="";el("patient-secret-dialog").showModal();}
