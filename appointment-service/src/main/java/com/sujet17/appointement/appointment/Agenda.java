@@ -141,6 +141,17 @@ class Agenda {
         );
     }
 
+    private void ensureDefaultSlots(long dentist) {
+        doctor(dentist);
+        LocalDate day=now().toLocalDate();
+        database.update("""
+            INSERT INTO slots (dentist_id, starts_at)
+            SELECT ?, t FROM generate_series(CAST(? AS timestamp), CAST(? AS timestamp), interval '30 minutes') AS g(t)
+            WHERE CAST(t AS time) >= TIME '09:00' AND CAST(t AS time) < TIME '19:00'
+            ON CONFLICT (dentist_id, starts_at) DO NOTHING
+            """,dentist,day.atStartOfDay(),day.plusDays(59).atTime(18,30));
+    }
+
     // Créneaux disponibles
 
     List<Slot> available(
@@ -149,6 +160,7 @@ class Agenda {
             String preference,
             boolean recommended
     ) {
+        ensureDefaultSlots(dentist);
         return database.query(
                 SLOT_QUERY + """
                     WHERE s.dentist_id = ?
@@ -177,6 +189,7 @@ class Agenda {
     // Planning du médecin
 
     List<Slot> schedule(long dentist) {
+        ensureDefaultSlots(dentist);
         return database.query(
                 SLOT_QUERY + """
                     WHERE s.dentist_id = ?
