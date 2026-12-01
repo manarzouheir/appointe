@@ -86,8 +86,14 @@ function renderVisitDirectory(doctors,visits,today){
  const cards=make("div");cards.style.cssText="display:grid;gap:12px";root.append(search,cards);
  const draw=()=>{cards.replaceChildren();const q=search.value.toLowerCase().trim();for(const [id,d] of directory){if(![d.name,d.specialty,d.city].join(" ").toLowerCase().includes(q))continue;
  const count=visits.filter(v=>String(v.dentistId)===id&&v.status==="CONFIRMED").length;
- const card=button("",()=>detail(id,d));card.style.cssText="display:flex;justify-content:space-between;align-items:center;text-align:left;gap:16px;padding:18px;width:100%;white-space:normal";
- const info=make("div");info.append(make("strong",d.name),make("p",[d.specialty,d.city].filter(Boolean).join(" · ")));card.append(info,make("span",count+" rendez-vous confirmés ›"));cards.append(card);}
+ const panel=make("div");panel.style.cssText="border:1px solid #ddd;border-radius:10px;overflow:hidden";
+ const body=make("div");body.hidden=true;body.style.padding="16px";
+ const arrow=make("span","▸");const card=button("",()=>{body.hidden=!body.hidden;arrow.textContent=body.hidden?"▸":"▾";card.setAttribute("aria-expanded",String(!body.hidden));});card.setAttribute("aria-expanded","false");card.style.cssText="display:flex;justify-content:space-between;align-items:center;text-align:left;gap:16px;padding:18px;width:100%;white-space:normal";
+ const info=make("div");info.append(make("strong",d.name),make("p",[d.specialty,d.city].filter(Boolean).join(" · ")));card.append(info,make("span",count+" rendez-vous confirmés"),arrow);
+ const rows=visits.filter(v=>String(v.dentistId)===id&&v.status==="CONFIRMED").sort((a,b)=>String(a.startsAt).localeCompare(String(b.startsAt)));
+ if(!rows.length)body.textContent="Aucun rendez-vous confirmé.";
+ else{const wrap=make("div");wrap.style.overflowX="auto";const t=make("table");const h=t.createTHead().insertRow();["Date","Créneau","Patient","Statut"].forEach(x=>h.append(make("th",x)));const tb=t.createTBody();rows.forEach(v=>{const r=tb.insertRow(),s=String(v.startsAt),parts=s.slice(11,16).split(":").map(Number),end=parts[0]*60+parts[1]+30;const finish=String(Math.floor(end/60)%24).padStart(2,"0")+":"+String(end%60).padStart(2,"0");r.insertCell().textContent=s.slice(0,10).split("-").reverse().join("/");r.insertCell().textContent=s.slice(11,16)+" – "+finish;r.insertCell().textContent=v.patient;r.insertCell().textContent="Confirmé";});wrap.append(t);body.append(wrap);}
+ panel.append(card,body);cards.append(panel);}
  if(!cards.children.length)cards.textContent="Aucun médecin trouvé.";};search.oninput=draw;draw();
  };
  const detail=(id,d)=>{
