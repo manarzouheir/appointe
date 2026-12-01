@@ -546,6 +546,7 @@ const aiSameSpecialty=(a,b)=>aiNorm(a)===aiNorm(b)||!!(aiGroup(a)&&aiGroup(a)===
 byId("ai-form").onsubmit=async e=>{
  e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
+ const pending=document.createElement("p");pending.className="ai-thinking";pending.setAttribute("role","status");pending.textContent="L’assistant réfléchit…";byId("ai-log").append(pending);
  try{
  const greeting=aiNorm(question).replace(/[!?.,]+/g,"").trim();
  if(/^(bonjour|bonsoir|salut|hello|coucou|salam|salam alaykoum|bonjour ca va|salut ca va)$/.test(greeting)){aiBubble("Bonjour ! 😊 Je suis votre assistant médical Appointe. Comment puis-je vous aider aujourd’hui ?");return;}
@@ -594,5 +595,5 @@ byId("ai-form").onsubmit=async e=>{
  });
  if(!count)aiBubble(failed?"Impossible de vérifier toutes les disponibilités. Réessayez.":"Aucun créneau libre pour ces critères. Essayez une autre date.");
  else aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
- }catch(e){if(generation===aiGeneration)aiBubble(message(e));}finally{button.disabled=false;button.textContent="Envoyer";}
+ }catch(e){if(generation===aiGeneration)aiBubble(message(e));}finally{pending.remove();button.disabled=false;button.textContent="Envoyer";}
 };
