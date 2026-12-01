@@ -370,7 +370,7 @@ function renderAgenda(){
  const date=input.value,isSchedule=state.tab==='slots';
  if(!calendarMonth)calendarMonth=date.slice(0,7);
  byId('agenda-title').textContent=isSchedule?'Disponibilités du jour':'Rendez-vous du jour';
- byId('agenda-note').textContent=isSchedule?'Cliquez sur un créneau libre pour le bloquer, ou ajoutez des horaires personnalisés.':'Consultez les consultations de la journée.';
+ byId('agenda-note').textContent=isSchedule?'Sélectionnez une journée pour gérer ses créneaux.':'Consultez les consultations de la journée.';
  document.querySelectorAll('[data-tab]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.tab===state.tab)));
  const [year,month]=calendarMonth.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
  const calendar=byId('calendar');calendar.innerHTML='<div class="section-heading"><button class="button secondary" id="cal-prev" type="button">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button class="button secondary" id="cal-next" type="button">›</button></div><div class="calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=calendarMonth+'-'+String(i+1).padStart(2,'0');return '<button type="button" data-day="'+d+'" aria-pressed="'+(d===date)+'" '+(isSchedule&&d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
@@ -381,21 +381,30 @@ function renderAgenda(){
  const slots=state.schedule.filter(s=>s.startsAt.startsWith(date));
  const hours=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'));
  const shown=hours.filter(h=>slots.some(s=>time(s.startsAt)===h));
- target.innerHTML='<div class="actions"><button type="button" class="button secondary" id="usual-hours">Ouvrir la journée</button><button type="button" class="button secondary" id="block-range">Bloquer une plage</button></div><div class="calendar-slots"></div>';
- const grid=target.querySelector('.calendar-slots');
- for(const h of shown){const slot=slots.find(s=>time(s.startsAt)===h),past=date+'T'+h+':00'<=now(),button=document.createElement('button');button.type='button';button.disabled=past||!!slot?.booked;button.className=slot?.booked?'booked':slot?'':'closed';button.textContent=h+' · '+(past?'Passé':slot?.booked?'Réservé':slot?'Libre':'Indisponible');button.onclick=async()=>{button.disabled=true;try{if(slot){await api('/schedule/'+slot.id,{method:'DELETE'});}else{const end=hours[hours.indexOf(h)+1];if(!end)throw Error('Horaire invalide.');await api('/schedule',{method:'POST',body:{date,start:h,end}});}await dentistDashboard(routeSequence);}catch(e){notify(message(e));button.disabled=false;}};grid.append(button);}
- if(!shown.length)grid.textContent='Aucun créneau ouvert pour cette journée.';
- byId('block-range').disabled=date<today();
- byId('block-range').onclick=()=>{
- openDialog('Bloquer une plage horaire','Les rendez-vous réservés restent protégés.',`<form id="block-form" class="stack"><label>De<input type="time" name="start" step="1800" required></label><label>À<input type="time" name="end" step="1800" required></label><button type="submit" class="button primary">Bloquer</button></form>`);
- handleForm('block-form',async values=>{
- if(values.start>=values.end)throw Error('Plage horaire invalide.');
- const candidates=slots.filter(s=>time(s.startsAt)>=values.start&&time(s.startsAt)<values.end&&s.startsAt>now()&&!s.booked);
+ target.innerHTML='<div class="actions"><button type="button" class="button primary" id="open-range">Ajouter des horaires</button><button type="button" class="button secondary" id="block-range">Bloquer une plage</button><button type="button" class="button danger" id="block-day">Bloquer la journée</button></div><div class="table-wrap" style="margin-top:20px"><table><thead><tr><th>Début</th><th>Fin</th><th>Statut</th><th>Action</th></tr></thead><tbody></tbody></table></div>';
+ const body=target.querySelector('tbody');
+ for(const h of shown){
+ const slot=slots.find(s=>time(s.startsAt)===h),past=date+'T'+h+':00'<=now(),row=body.insertRow();
+ row.insertCell().textContent=h;row.insertCell().textContent=hours[hours.indexOf(h)+1]||'00:00';
+ row.insertCell().textContent=past?'Passé':slot.booked?'Réservé':'Libre';
+ const button=document.createElement('button');button.type='button';button.className='button secondary';button.textContent='Bloquer';button.disabled=past||slot.booked;button.onclick=()=>removeAvailability(slot);row.insertCell().append(button);
+ }
+ if(!shown.length){const cell=body.insertRow().insertCell();cell.colSpan=4;cell.textContent='Aucun créneau ouvert. Ajoutez vos horaires pour cette journée.';}
+ byId('open-range').onclick=addAvailability;
+ const block=async(start,end)=>{
+ const candidates=slots.filter(s=>time(s.startsAt)>=start&&time(s.startsAt)<end&&s.startsAt>now()&&!s.booked);
  let count=0;try{for(const s of candidates){await api('/schedule/'+s.id,{method:'DELETE'});count++;}}finally{await dentistDashboard(routeSequence);}
- byId('dialog').close();notify(count+' créneau(x) bloqué(s).');
- });
+ byId('dialog').close();notify(count+' créneau(x) bloqué(s). Les rendez-vous réservés sont conservés.');
  };
- const usual=byId('usual-hours');usual.disabled=date<today();usual.onclick=async()=>{usual.disabled=true;try{for(const [start,end] of [['09:00','12:00'],['14:00','18:00']]){const future=hours.find(h=>h>=start&&h<end&&date+'T'+h+':00'>now());if(future)await api('/schedule',{method:'POST',body:{date,start:future,end}});}await dentistDashboard(routeSequence);}catch(e){notify(message(e));usual.disabled=false;}};
+ byId('block-range').onclick=()=>{
+ openDialog('Bloquer une plage horaire','Les rendez-vous réservés restent protégés.',`<form id="block-form" class="stack"><label>De<input type="time" name="start" step="1800" required></label><label>À<input type="time" name="end" step="1800" required></label><button type="submit" class="button danger">Bloquer la plage</button></form>`);
+ handleForm('block-form',async values=>{if(values.start>=values.end)throw Error('Plage horaire invalide.');await block(values.start,values.end);});
+ };
+ byId('block-day').onclick=()=>{
+ openDialog('Bloquer toute la journée ?',date,`<form id="block-day-form" class="stack"><p>Tous les créneaux libres futurs de cette journée seront retirés. Les rendez-vous réservés seront conservés.</p><button type="submit" class="button danger">Confirmer le blocage</button></form>`);
+ handleForm('block-day-form',async()=>block('00:00','24:00'));
+ };
+ for(const id of ['open-range','block-range','block-day'])byId(id).disabled=date<today();
 }
 
 function addAvailability() {
