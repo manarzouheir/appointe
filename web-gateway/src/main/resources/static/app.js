@@ -575,7 +575,7 @@ byId("ai-form").onsubmit=async e=>{
  if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
  if((!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q))||(!specialtyRecognized&&!/\bmedecins?\b/.test(q)&&/\b(?:un|une|voir|consulter|cherche|recherche|specialiste)\b/.test(q)&&!/\b(?:dentaire|dentiste|dentisterie|odontologie)\b/.test(q))){
 
- try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set(doctors.map(d=>d.city).filter(Boolean))],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
+ try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set([...doctors.map(d=>d.city).filter(Boolean),...aiCityGroups.map(g=>g[0])])],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
  if(generation!==aiGeneration)return;
  if(intent?.ai){
  if(intent.city)aiCriteria.city=intent.city;
