@@ -556,7 +556,20 @@ byId("ai-form").onsubmit=async e=>{
  if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un médecin par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
  const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
  const q=aiNorm(question);
- let intent=null;
+ let intent=null, recognized=false;
+
+ for(const field of ["city","specialty","name"]){
+ const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
+ const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v))||(field==="city"&&aiCityGroups.some(g=>g.some(w=>aiHas(v,w))&&g.some(w=>aiHas(q,w)))));
+ const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?(aiGroup(v)||[]):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
+ const match=exact||((!intent?.[field]&&candidates.length&&(!candidates[1]||candidates[0].score<candidates[1].score))?candidates[0].v:null);
+ if(match){aiCriteria[field]=match;recognized=true;}
+ }
+ if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
+ if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
+ if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
+ if(!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q)){
+
  try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set(doctors.map(d=>d.city).filter(Boolean))],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
  if(generation!==aiGeneration)return;
  if(intent?.ai){
@@ -567,16 +580,7 @@ byId("ai-form").onsubmit=async e=>{
  if(intent.reply&&!intent.city&&!intent.specialty&&!intent.date&&!intent.time&&!aiCityGroups.some(g=>g.some(w=>aiHas(q,w)))&&!/\b(dentaire|dentiste|dentisterie|dents|odontologie)\b/.test(q)){aiBubble(intent.reply);return;}
  }
 
- for(const field of ["city","specialty","name"]){
- const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
- const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v))||(field==="city"&&aiCityGroups.some(g=>g.some(w=>aiHas(v,w))&&g.some(w=>aiHas(q,w)))));
- const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?(aiGroup(v)||[]):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
- const match=exact||((!intent?.[field]&&candidates.length&&(!candidates[1]||candidates[0].score<candidates[1].score))?candidates[0].v:null);
- if(match)aiCriteria[field]=match;
  }
- if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
- if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
- if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
  if(!aiCriteria.specialty&&/\b(dentaire|dentiste|dentisterie|dents|odontologie)\b/.test(q)){
  const dental= [...new Set(doctors.map(d=>d.specialty).filter(s=>s&&(/dent|odont|implanto|parodont|endodont/i.test(aiNorm(s))||aiSpecialtyGroups.slice(0,6).includes(aiGroup(s)))))];
  if(dental.length===1)aiCriteria.specialty=dental[0];
