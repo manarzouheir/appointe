@@ -10,7 +10,7 @@
     <script src="/assets/lucide.js" defer></script>
     <script src="/dentist.js" defer></script>
 <link rel="stylesheet" href="/assistant.css">
-<style>.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-grid button{min-height:40px;border:1px solid #d8e5ef;border-radius:6px;background:white;color:#16354b;cursor:pointer}.calendar-grid button[aria-pressed=true]{background:#0f6cbd;color:white}.calendar-grid button:disabled{background:#edf0f3;color:#8995a0;cursor:not-allowed}.calendar-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:16px}.calendar-slots button{padding:10px;border:1px solid #cbd9e4;border-radius:8px;background:#eef8f0;color:#245b39}.calendar-slots button.closed{background:#fff;color:#52677b}.calendar-slots button:disabled{background:#e8edf1;color:#64748b;cursor:not-allowed}.calendar-slots button.booked{background:#dcecff;color:#174d86}</style></head>
+<style>.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-grid button{min-height:40px;border:1px solid #d8e5ef;border-radius:6px;background:white;color:#16354b;cursor:pointer}.calendar-grid button[aria-pressed=true]{background:#0f6cbd;color:white}.calendar-grid button:disabled{background:#edf0f3;color:#8995a0;cursor:not-allowed}.calendar-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:16px}.calendar-slots button{padding:10px;border:1px solid #cbd9e4;border-radius:8px;background:#eef8f0;color:#245b39}.calendar-slots button.closed{background:#fff;color:#52677b}.calendar-slots button:disabled{background:#e8edf1;color:#64748b;cursor:not-allowed}.calendar-slots button.booked{background:#dcecff;color:#174d86}.agenda-status{display:inline-block;padding:5px 10px;border-radius:20px;font-weight:600}.agenda-free{background:#e7f5eb;color:#24613b}.agenda-booked{background:#e1efff;color:#174d86}.agenda-blocked{background:#fce8e8;color:#a52d2d}.agenda-past{background:#edf0f3;color:#64748b}</style></head>
 <body>
     <header class="topbar">
         <div class="shell topbar-inner">
@@ -26,18 +26,15 @@
         <section class="shell workspace" id="dentist-login" hidden><div class="panel" style="max-width:440px;margin:40px auto;padding:32px"><h1>Connexion dentiste</h1><p>Accédez à votre espace professionnel.</p><form id="dentist-login-form" class="stack" style="margin-top:24px"><label>Adresse e-mail<input name="email" type="email" autocomplete="username" required maxlength="254"></label><label>Mot de passe<input name="password" type="password" autocomplete="current-password" required maxlength="72"></label><p id="dentist-login-error" class="error" role="alert" hidden></p><button type="submit" class="button primary">Se connecter</button></form></div></section>
 <section class="shell workspace" id="dentist-view" hidden aria-labelledby="dentist-title">
             <header class="workspace-heading">
-                <div><p class="eyebrow"><span></span> Espace dentiste</p><h1 id="dentist-title">Tableau de bord</h1><p id="dentist-greeting"></p></div>
+                <div><p class="eyebrow"><span></span> Espace dentiste</p><h1 id="dentist-title">Mon agenda</h1><p id="dentist-greeting"></p></div>
                 
             </header>
             <div class="summary-grid" id="summary"></div>
             <section class="panel agenda-panel" aria-label="Agenda">
-                <div class="tabs" role="group" aria-label="Vue de l’agenda">
-                    <button class="tab" type="button" data-tab="visits" aria-pressed="true"><i data-lucide="calendar-check"></i> Rendez-vous</button>
-                    <button class="tab" type="button" data-tab="slots" aria-pressed="false"><i data-lucide="clock"></i> Disponibilités</button>
-                </div>
+                
                 <div class="section-heading agenda-heading">
                     <div><h2 id="agenda-title">Consultations programmées</h2><p id="agenda-note"></p></div>
-                    <label><span>Filtrer par date</span><input type="date" id="agenda-date"></label>
+                    <label><span>Choisir une date</span><input type="date" id="agenda-date"></label>
                 </div>
                 <div id="calendar" style="margin:16px 0"></div><div id="agenda-content"></div>
             </section>
