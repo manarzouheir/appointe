@@ -535,6 +535,11 @@ byId("ai-launch").onclick=()=>{location.hash="assistant";};
 byId("ai-close").onclick=()=>{location.hash="accueil";};
 
 const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","chirurgien dentiste","omnipratique"]];
+const aiWords=s=>aiNorm(s).replace(/[^a-z0-9]+/g," ").trim();
+const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
+const aiGroup=s=>aiSpecialtyGroups.find(g=>g.some(w=>aiHas(s,w)));
+const aiSameSpecialty=(a,b)=>aiNorm(a)===aiNorm(b)||!!(aiGroup(a)&&aiGroup(a)===aiGroup(b));
 byId("ai-form").onsubmit=async e=>{
  e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
@@ -543,14 +548,14 @@ byId("ai-form").onsubmit=async e=>{
  const q=aiNorm(question);
  for(const field of ["city","specialty","name"]){
  const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
- const match=values.find(v=>q.includes(aiNorm(v))||(field==="specialty"&&aiNorm(v).length>7&&q.includes(aiNorm(v).slice(0,8))));
+ const match=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v)));
  if(match)aiCriteria[field]=match;
  }
  if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
  if(/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
  if(/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
  if(!aiCriteria.city||!aiCriteria.specialty){aiBubble("Précisez "+(!aiCriteria.specialty?"la spécialité recherchée":"la ville souhaitée")+".");return;}
- const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||aiNorm(d[k])===aiNorm(aiCriteria[k])));
+ const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||(k==="specialty"?aiSameSpecialty(d[k],aiCriteria[k]):aiNorm(d[k])===aiNorm(aiCriteria[k]))));
  if(!matches.length){aiBubble("Aucun médecin ne correspond à ces critères.");return;}
  const request=[aiCriteria.date,aiCriteria.time].filter(Boolean).join(" ")||"prochains créneaux";
  const results=await Promise.allSettled(matches.map(d=>api("/assistant",{method:"POST",body:{doctorId:Number(d.id),message:request}})));
