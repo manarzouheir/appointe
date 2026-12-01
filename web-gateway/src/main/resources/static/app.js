@@ -535,7 +535,7 @@ byId("ai-launch").onclick=()=>{location.hash="assistant";};
 byId("ai-close").onclick=()=>{location.hash="accueil";};
 
 const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","chirurgien dentiste","omnipratique"]];
+const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","chirurgien dentiste","omnipratique"],["cardio","cardiologie","cardiologue"],["dermato","dermatologie","dermatologue"],["pediatre","pediatrie","pedia"],["gyneco","gynecologie","gynecologue"],["ophtalmo","ophtalmologie","ophtalmologue"],["orl","oto rhino laryngologie"],["generaliste","medecine generale","medecin generaliste"],["neuro","neurologie","neurologue"],["gastro","gastro enterologie","gastro enterologue"],["rhumato","rhumatologie","rhumatologue"],["orthopedie","orthopediste"]];
 const aiWords=s=>aiNorm(s).replace(/[^a-z0-9]+/g," ").trim();
 const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
 const aiGroup=s=>aiSpecialtyGroups.find(g=>g.some(w=>aiHas(s,w)));
@@ -545,11 +545,11 @@ byId("ai-form").onsubmit=async e=>{
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
  try{
  const greeting=aiNorm(question).replace(/[!?.,]+/g,"").trim();
- if(/^(bonjour|bonsoir|salut|hello|coucou|salam|salam alaykoum|bonjour ca va|salut ca va)$/.test(greeting)){aiBubble("Bonjour ! 😊 Je suis votre assistant dentaire. Comment puis-je vous aider aujourd’hui ?");return;}
+ if(/^(bonjour|bonsoir|salut|hello|coucou|salam|salam alaykoum|bonjour ca va|salut ca va)$/.test(greeting)){aiBubble("Bonjour ! 😊 Je suis votre assistant médical Appointe. Comment puis-je vous aider aujourd’hui ?");return;}
  if(/^(merci|merci beaucoup|super merci)$/.test(greeting)){aiBubble("Avec plaisir ! Je reste disponible pour vous aider.");return;}
  if(/^(au revoir|a bientot|bonne journee)$/.test(greeting)){aiBubble("À bientôt ! Prenez soin de vous.");return;}
  if(/^(ca va|comment vas tu|comment allez vous)$/.test(greeting)){aiBubble("Très bien, merci ! Comment puis-je vous aider ?");return;}
- if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un dentiste par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
+ if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un médecin par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
  const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
  const q=aiNorm(question);
  for(const field of ["city","specialty","name"]){
