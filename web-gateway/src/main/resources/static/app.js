@@ -325,8 +325,8 @@ async function recommendations(context) {
 }
 
 function confirmBooking(context, slot) {
-    if (!state.user) {
-        authenticate('PATIENT', { after: () => confirmBooking(context, slot) });
+    if (state.user?.role !== 'PATIENT') {
+        authenticate('PATIENT', { register: !state.user, after: () => confirmBooking(context, slot) });
         return;
     }
     context.phase = 'confirmation';

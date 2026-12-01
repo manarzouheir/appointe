@@ -125,6 +125,7 @@ class Portal {
     ResponseEntity<byte[]> reserve(@RequestHeader("X-Portal-Request") String marker,
                                    @RequestBody SlotChoice choice, HttpServletRequest request) {
         User user = requireUser(request);
+        if (!"PATIENT".equals(user.role())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return forward(HttpMethod.POST, "/visits", user, new Reservation(choice.slotId(), user.name()));
     }
 
