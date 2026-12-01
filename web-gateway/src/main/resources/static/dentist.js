@@ -364,34 +364,33 @@ async function dentistDashboard(sequence) {
     }
 }
 
-function renderAgenda() {
-    const date = byId('agenda-date').value;
-    const isSchedule = state.tab === 'slots';
-    byId('agenda-title').textContent = isSchedule ? 'Créneaux de consultation' : 'Consultations programmées';
-    byId('agenda-note').textContent = isSchedule ? 'Les créneaux libres apparaissent dans l’espace patient.' : 'Consultez les réservations de votre agenda.';
-    document.querySelectorAll('[data-tab]').forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab)));
-    if (!isSchedule) {
-        const visits = state.visits.filter(visit => date ? visit.startsAt.startsWith(date) : upcoming(visit));
-        byId('agenda-content').innerHTML = visitsTable(visits, true);
-        return;
-    }
-    const slots = state.schedule.filter(slot => !date || slot.startsAt.startsWith(date));
-    if (!slots.length) {
-        loading('agenda-content', 'Aucun créneau pour cette période.');
-        return;
-    }
-    byId('agenda-content').innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th scope="col">Date</th><th scope="col">Heure</th><th scope="col">État</th><th scope="col">Actions</th></tr></thead>
-        <tbody>${slots.map(slot => `<tr><td>${escapeHtml(day(slot.startsAt))}</td><td>${escapeHtml(time(slot.startsAt))}</td>
-            <td><span class="status ${slot.booked ? 'neutral' : ''}">${slot.booked ? 'Réservé' : 'Libre'}</span></td>
-            <td>${slot.booked ? '—' : `<button class="button danger" type="button" data-delete-slot="${slot.id}">Retirer</button>`}</td></tr>`).join('')}
-        </tbody></table></div>`;
+let calendarMonth='';
+function renderAgenda(){
+ const input=byId('agenda-date');if(!input.value)input.value=today();
+ const date=input.value,isSchedule=state.tab==='slots';
+ if(!calendarMonth)calendarMonth=date.slice(0,7);
+ byId('agenda-title').textContent=isSchedule?'Disponibilités du jour':'Rendez-vous du jour';
+ byId('agenda-note').textContent=isSchedule?'Cliquez sur un créneau libre pour le bloquer, ou sur un créneau fermé pour le rendre disponible.':'Consultez les consultations de la journée.';
+ document.querySelectorAll('[data-tab]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.tab===state.tab)));
+ const [year,month]=calendarMonth.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const calendar=byId('calendar');calendar.innerHTML='<div class="section-heading"><button class="button secondary" id="cal-prev" type="button">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button class="button secondary" id="cal-next" type="button">›</button></div><div class="calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=calendarMonth+'-'+String(i+1).padStart(2,'0');return '<button type="button" data-day="'+d+'" aria-pressed="'+(d===date)+'" '+(isSchedule&&d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
+ for(const [id,delta] of [['cal-prev',-1],['cal-next',1]])byId(id).onclick=()=>{calendarMonth=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);renderAgenda();};
+ calendar.querySelectorAll('[data-day]').forEach(button=>button.onclick=()=>{input.value=button.dataset.day;renderAgenda();});
+ const target=byId('agenda-content');
+ if(!isSchedule){target.innerHTML=visitsTable(state.visits.filter(v=>v.startsAt.startsWith(date)),true);return;}
+ const slots=state.schedule.filter(s=>s.startsAt.startsWith(date));
+ const hours=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'));
+ const shown=hours.filter(h=>(h>='09:00'&&h<'18:00')||slots.some(s=>time(s.startsAt)===h));
+ target.innerHTML='<p>Horaires habituels : 09:00–12:00 / 14:00–18:00</p><button type="button" class="button secondary" id="usual-hours">Appliquer les horaires habituels</button><div class="calendar-slots"></div>';
+ const grid=target.querySelector('.calendar-slots');
+ for(const h of shown){const slot=slots.find(s=>time(s.startsAt)===h),past=date+'T'+h+':00'<=now(),button=document.createElement('button');button.type='button';button.disabled=past||!!slot?.booked;button.className=slot?.booked?'booked':slot?'':'closed';button.textContent=h+' · '+(past?'Passé':slot?.booked?'Réservé':slot?'Libre':'Indisponible');button.onclick=async()=>{button.disabled=true;try{if(slot){await api('/schedule/'+slot.id,{method:'DELETE'});}else{const end=hours[hours.indexOf(h)+1];if(!end)throw Error('Horaire invalide.');await api('/schedule',{method:'POST',body:{date,start:h,end}});}await dentistDashboard(routeSequence);}catch(e){notify(message(e));button.disabled=false;}};grid.append(button);}
+ const usual=byId('usual-hours');usual.disabled=date<today();usual.onclick=async()=>{usual.disabled=true;try{for(const [start,end] of [['09:00','12:00'],['14:00','18:00']]){const future=hours.find(h=>h>=start&&h<end&&date+'T'+h+':00'>now());if(future)await api('/schedule',{method:'POST',body:{date,start:future,end}});}await dentistDashboard(routeSequence);}catch(e){notify(message(e));usual.disabled=false;}};
 }
 
 function addAvailability() {
     openDialog('Ajouter des horaires', 'Une plage est divisée en créneaux de 30 minutes.',
         `<form id="availability-form" class="stack">
-            <label>Date<input type="date" name="date" min="${today()}" value="${tomorrow()}" required></label>
+            <label>Date<input type="date" name="date" min="${today()}" value="${byId('agenda-date').value||tomorrow()}" required></label>
             <div class="two-cols">
                 <label>De<input type="time" name="start" step="1800" value="09:00" required></label>
                 <label>À<input type="time" name="end" step="1800" value="12:00" required></label>
@@ -422,7 +421,7 @@ function removeAvailability(slot) {
 
 byId('close-dialog').addEventListener('click', () => byId('dialog').close());
 byId('add-availability').addEventListener('click', addAvailability);
-byId('agenda-date').addEventListener('change', renderAgenda);
+byId('agenda-date').addEventListener('change',()=>{calendarMonth=byId('agenda-date').value.slice(0,7);renderAgenda();});
 document.querySelectorAll('[data-tab]').forEach(tab => tab.addEventListener('click', () => {
     state.tab = tab.dataset.tab;
     renderAgenda();

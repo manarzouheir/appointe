@@ -270,34 +270,12 @@ class Agenda {
              time.isBefore(until);
              time = time.plusMinutes(30)) {
 
-            try {
-                int reopened = database.update(
-                        """
-                        UPDATE slots
-                        SET retired = FALSE
-                        WHERE dentist_id = ?
-                        AND starts_at = ?
-                        AND retired
-                        """,
-                        dentist,
-                        time
-                );
-
-                created += reopened == 1
-                        ? reopened
-                        : database.update(
-                        """
-                        INSERT INTO slots
-                        (dentist_id, starts_at)
-                        VALUES (?, ?)
-                        """,
-                        dentist,
-                        time
-                );
-
-            } catch (DuplicateKeyException ignored) {
-                // Le créneau existe déjà.
-            }
+            created += database.update("""
+                    INSERT INTO slots (dentist_id, starts_at)
+                    VALUES (?, ?)
+                    ON CONFLICT (dentist_id, starts_at)
+                    DO UPDATE SET retired = FALSE WHERE slots.retired
+                    """, dentist, time);
         }
 
         return created;

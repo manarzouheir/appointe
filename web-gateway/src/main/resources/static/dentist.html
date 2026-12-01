@@ -10,7 +10,7 @@
     <script src="/assets/lucide.js" defer></script>
     <script src="/dentist.js" defer></script>
 <link rel="stylesheet" href="/assistant.css">
-</head>
+<style>.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-grid button{min-height:40px;border:1px solid #d8e5ef;border-radius:6px;background:white;color:#16354b;cursor:pointer}.calendar-grid button[aria-pressed=true]{background:#0f6cbd;color:white}.calendar-grid button:disabled{background:#edf0f3;color:#8995a0;cursor:not-allowed}.calendar-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:16px}.calendar-slots button{padding:10px;border:1px solid #cbd9e4;border-radius:8px;background:#eef8f0;color:#245b39}.calendar-slots button.closed{background:#fff;color:#52677b}.calendar-slots button:disabled{background:#e8edf1;color:#64748b;cursor:not-allowed}.calendar-slots button.booked{background:#dcecff;color:#174d86}</style></head>
 <body>
     <header class="topbar">
         <div class="shell topbar-inner">
@@ -39,7 +39,7 @@
                     <div><h2 id="agenda-title">Consultations programmées</h2><p id="agenda-note"></p></div>
                     <label><span>Filtrer par date</span><input type="date" id="agenda-date"></label>
                 </div>
-                <div id="agenda-content"></div>
+                <div id="calendar" style="margin:16px 0"></div><div id="agenda-content"></div>
             </section>
         </section>
     </main>
