@@ -75,7 +75,7 @@ function navigation() {
         links += `<a href="#mes-rendez-vous"${page === 'mes-rendez-vous' ? ' aria-current="page"' : ''}>Mes rendez-vous</a>`;
     }
     if (!user || user.role === 'DENTIST') {
-        links += `<a href="#dentiste"${page === 'dentiste' ? ' aria-current="page"' : ''}>Espace dentiste</a>`;
+        links += `<a href="/dentist.html">Espace dentiste</a>`;
     }
     links += user
         ? `<button class="button secondary" type="button" id="logout">${icon('log-out')} Déconnexion</button>`
@@ -102,12 +102,13 @@ function navigation() {
 async function showRoute() {
     const sequence = ++routeSequence;
     const page = route();
+    if(state.user?.role==='DENTIST'||page==='dentiste'){location.replace('/dentist.html');return;}
     navigation();
     const patientVisits = page === 'mes-rendez-vous' && state.user?.role === 'PATIENT';
     const dentistWorkspace = page === 'dentiste' && state.user?.role === 'DENTIST';
     byId('patient-view').hidden = patientVisits || dentistWorkspace;
     byId('visits-view').hidden = !patientVisits;
-    byId('dentist-view').hidden = !dentistWorkspace;
+
     if (patientVisits || dentistWorkspace) {
         window.scrollTo(0, 0);
         if (dentistWorkspace) {
@@ -227,6 +228,8 @@ function authenticate(role, { fromRoute = false, after, register = false } = {})
     handleForm('auth-form', async values => {
         if (register) await api('/register', { method: 'POST', body: values });
         const user = await api('/session', { method: 'POST', body: { email: values.email, password: values.password } });
+        if(user.role==='DENTIST'){location.replace('/dentist.html');return;}
+        if(user.role!=='PATIENT'){await api('/session',{method:'DELETE'});throw Error('Compte patient requis.');}
         state.user = user;
         byId('dialog').onclose = null;
         byId('dialog').close();
@@ -482,8 +485,6 @@ function removeAvailability(slot) {
 
 byId('close-dialog').addEventListener('click', () => byId('dialog').close());
 byId('search-form').addEventListener('submit', event => { event.preventDefault(); renderDirectory(); });
-byId('add-availability').addEventListener('click', addAvailability);
-byId('agenda-date').addEventListener('change', renderAgenda);
 document.querySelectorAll('[data-tab]').forEach(tab => tab.addEventListener('click', () => {
     state.tab = tab.dataset.tab;
     renderAgenda();
@@ -511,18 +512,12 @@ byId('patient-visits').addEventListener('click', event => {
         if (dentist) booking(dentist, visit);
     }
 });
-byId('agenda-content').addEventListener('click', event => {
-    const id = event.target.closest('[data-delete-slot]')?.dataset.deleteSlot;
-    if (!id) return;
-    const slot = state.schedule.find(item => item.id === Number(id));
-    if (slot) removeAvailability(slot);
-});
 window.addEventListener('hashchange', showRoute);
 
 (async () => {
     try {
         const session = await api('/session');
-        state.user = session.user.id ? session.user : null;
+        state.user = session.user?.id ? session.user : null;
     } catch (error) {
         notify(message(error));
     }

@@ -65,27 +65,10 @@
             <div class="panel" id="patient-visits"></div>
         </section>
 
-        <section class="shell workspace" id="dentist-view" hidden aria-labelledby="dentist-title">
-            <header class="workspace-heading">
-                <div><p class="eyebrow"><span></span> Espace dentiste</p><h1 id="dentist-title">Tableau de bord</h1><p id="dentist-greeting"></p></div>
-                <button class="button primary" id="add-availability" type="button"><i data-lucide="plus"></i> Ajouter des horaires</button>
-            </header>
-            <div class="summary-grid" id="summary"></div>
-            <section class="panel agenda-panel" aria-label="Agenda">
-                <div class="tabs" role="group" aria-label="Vue de l’agenda">
-                    <button class="tab" type="button" data-tab="visits" aria-pressed="true"><i data-lucide="calendar-check"></i> Rendez-vous</button>
-                    <button class="tab" type="button" data-tab="slots" aria-pressed="false"><i data-lucide="clock"></i> Disponibilités</button>
-                </div>
-                <div class="section-heading agenda-heading">
-                    <div><h2 id="agenda-title">Consultations programmées</h2><p id="agenda-note"></p></div>
-                    <label><span>Filtrer par date</span><input type="date" id="agenda-date"></label>
-                </div>
-                <div id="agenda-content"></div>
-            </section>
-        </section>
+        
     </main>
 
-    <footer><div class="shell footer-inner"><span>AK Dental</span><a href="#accueil">Accueil patient</a><a href="#dentiste">Espace dentiste</a><a href="/admin.html">Administration</a></div></footer>
+    <footer><div class="shell footer-inner"><span>AK Dental</span><a href="#accueil">Accueil patient</a><a href="/dentist.html">Espace dentiste</a><a href="/admin.html">Administration</a></div></footer>
 
     <dialog id="dialog" aria-labelledby="dialog-title">
         <div class="dialog-inner">

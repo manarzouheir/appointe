@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f6cbd">
+    <title>AK Dental | Espace dentiste</title>
+    <link rel="icon" href="/assets/mark.png">
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/assets/lucide.js" defer></script>
+    <script src="/dentist.js" defer></script>
+<link rel="stylesheet" href="/assistant.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="shell topbar-inner">
+            <a class="brand" href="/dentist.html" aria-label="AK Dental, accueil">
+                <img src="/assets/mark.png" alt="" width="40" height="36">
+                <span>AK <b>Dental</b></span>
+            </a>
+            <nav id="main-nav" aria-label="Navigation principale"></nav>
+        </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+        <section class="shell workspace" id="dentist-login" hidden><div class="panel"><h1>Espace dentiste</h1><p>Connectez-vous pour gérer votre agenda professionnel.</p><button id="dentist-login-button" class="button primary">Connexion dentiste</button></div></section>
+<section class="shell workspace" id="dentist-view" hidden aria-labelledby="dentist-title">
+            <header class="workspace-heading">
+                <div><p class="eyebrow"><span></span> Espace dentiste</p><h1 id="dentist-title">Tableau de bord</h1><p id="dentist-greeting"></p></div>
+                <button class="button primary" id="add-availability" type="button"><i data-lucide="plus"></i> Ajouter des horaires</button>
+            </header>
+            <div class="summary-grid" id="summary"></div>
+            <section class="panel agenda-panel" aria-label="Agenda">
+                <div class="tabs" role="group" aria-label="Vue de l’agenda">
+                    <button class="tab" type="button" data-tab="visits" aria-pressed="true"><i data-lucide="calendar-check"></i> Rendez-vous</button>
+                    <button class="tab" type="button" data-tab="slots" aria-pressed="false"><i data-lucide="clock"></i> Disponibilités</button>
+                </div>
+                <div class="section-heading agenda-heading">
+                    <div><h2 id="agenda-title">Consultations programmées</h2><p id="agenda-note"></p></div>
+                    <label><span>Filtrer par date</span><input type="date" id="agenda-date"></label>
+                </div>
+                <div id="agenda-content"></div>
+            </section>
+        </section>
+    </main>
+
+    <footer><div class="shell footer-inner"><span>AK Dental · Espace professionnel</span></div></footer>
+
+    <dialog id="dialog" aria-labelledby="dialog-title">
+        <div class="dialog-inner">
+            <header class="dialog-heading"><div><h2 id="dialog-title"></h2><p id="dialog-note"></p></div><button id="close-dialog" type="button" class="icon-button" aria-label="Fermer"><i data-lucide="x"></i></button></header>
+            <div id="dialog-content"></div>
+            <p id="dialog-error" class="error" role="alert" hidden></p>
+        </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
