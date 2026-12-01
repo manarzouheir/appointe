@@ -45,3 +45,8 @@ Le navigateur utilise les routes `/api` du portail. Les services communiquent en
 - **Recommandation** · Les suggestions privilégient d’abord le matin ou l’après-midi indiqué par le patient, puis la préférence observée dans ses consultations passées, puis la proximité de la date. Les créneaux déjà pris et ceux qui coïncident avec une autre réservation du patient sont exclus.
 
 Les données sont conservées dans `data/`, ou dans le dossier indiqué par la variable `DATA_DIR`. Les créneaux d’exemple sont créés au premier lancement. Un praticien peut en publier de nouveaux depuis son tableau de bord. Cette livraison couvre les deux espaces demandés. Les confirmations d’action sont affichées dans l’interface. Le module administrateur et les rappels automatiques par e-mail ou SMS restent hors du périmètre de cette version de démonstration.
+
+
+## PostgreSQL (branche feature/postgresql)
+
+Créer les bases `identity_db`, `doctor_db` et `appointment_db` sur PostgreSQL 17 (localhost:5432). Dans les configurations IntelliJ des trois services, définir `DB_USER` (postgres par défaut pour les tests locaux) et `DB_PASSWORD` (mot de passe local). Les URL peuvent être remplacées via `IDENTITY_DB_URL`, `DOCTOR_DB_URL` et `APPOINTMENT_DB_URL`. En production utiliser des comptes dédiés non superutilisateurs. Pour identity-service définir également `ADMIN_EMAIL` et `ADMIN_PASSWORD`. Démarrer DiscoveryApplication avant les autres services, puis GatewayApplication. Les scripts schema.sql créent les tables automatiquement. Les anciennes données H2 ne sont pas transférées automatiquement. Ne pas committer les secrets.

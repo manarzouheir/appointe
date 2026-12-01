@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS appointments (
     patient_name VARCHAR(100) NOT NULL,
     starts_at TIMESTAMP NOT NULL,
     status VARCHAR(12) NOT NULL DEFAULT 'CONFIRMED' CHECK (status IN ('CONFIRMED','CANCELLED')),
-    active_slot BIGINT GENERATED ALWAYS AS (CASE WHEN status='CONFIRMED' THEN slot_id END),
-    active_start TIMESTAMP GENERATED ALWAYS AS (CASE WHEN status='CONFIRMED' THEN starts_at END),
+    active_slot BIGINT GENERATED ALWAYS AS (CASE WHEN status='CONFIRMED' THEN slot_id END) STORED,
+    active_start TIMESTAMP GENERATED ALWAYS AS (CASE WHEN status='CONFIRMED' THEN starts_at END) STORED,
     UNIQUE (active_slot),
     UNIQUE (patient_id, active_start)
 );
