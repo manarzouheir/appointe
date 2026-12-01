@@ -38,7 +38,7 @@ public class DoctorApplication {
             String name,
             String specialty,
             String city,
-            String initials
+            String initials, String phone, String address, String description
     ) {}
 
     // Sécurité des communications internes
@@ -68,7 +68,7 @@ public class DoctorApplication {
                         rs.getString("name"),
                         rs.getString("specialty"),
                         rs.getString("city"),
-                        rs.getString("initials")
+                        rs.getString("initials"), rs.getString("phone"), rs.getString("address"), rs.getString("description")
                 )
         );
     }
@@ -84,7 +84,7 @@ public class DoctorApplication {
                         rs.getString("name"),
                         rs.getString("specialty"),
                         rs.getString("city"),
-                        rs.getString("initials")
+                        rs.getString("initials"), rs.getString("phone"), rs.getString("address"), rs.getString("description")
                 ),
                 id
         ).stream().findFirst().orElseThrow(
@@ -135,21 +135,22 @@ public class DoctorApplication {
                 name,
                 input.specialty().strip(),
                 input.city().strip(),
-                initials
+                initials, clean(input.phone(),30), clean(input.address(),250), clean(input.description(),1000)
         );
 
         try {
             db.update(
                     """
                     INSERT INTO doctors
-                    (id, name, specialty, city, initials)
-                    VALUES (?, ?, ?, ?, ?)
+                    (id, name, specialty, city, initials, phone, address, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, specialty=EXCLUDED.specialty, city=EXCLUDED.city, initials=EXCLUDED.initials, phone=EXCLUDED.phone, address=EXCLUDED.address, description=EXCLUDED.description
                     """,
                     doctor.id(),
                     doctor.name(),
                     doctor.specialty(),
                     doctor.city(),
-                    doctor.initials()
+                    doctor.initials(), doctor.phone(), doctor.address(), doctor.description()
             );
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(
@@ -162,6 +163,8 @@ public class DoctorApplication {
     }
 
     // Validation des données
+
+    private static String clean(String value,int max) { if(value==null)return ""; if(value.strip().length()>max)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Champ trop long."); return value.strip(); }
 
     private static boolean valid(String value) {
         return value != null

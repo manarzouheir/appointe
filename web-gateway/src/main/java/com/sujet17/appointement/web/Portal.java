@@ -201,7 +201,7 @@ class Portal {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .contentType(MediaType.APPLICATION_JSON).body(result);
     }
-    record DoctorInput(String name,String email,String password,String specialty,String city){}
+    record DoctorInput(String name,String email,String password,String specialty,String city,String phone,String address,String description){}
     @PostMapping("/admin/doctors")
     ResponseEntity<?> createDoctor(@RequestHeader("X-Portal-Request") String marker,@RequestBody DoctorInput input,HttpServletRequest request) {
         requireAdmin(request);
@@ -212,7 +212,7 @@ class Portal {
             .body(Map.of("name",input.name(),"email",input.email(),"password",input.password())).retrieve().body(User.class);
         try {
             return doctors.post().uri("/internal/doctors").header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("id",account.id(),"name",account.name(),"specialty",input.specialty(),"city",input.city())).retrieve().toEntity(byte[].class);
+                .body(Map.of("id",account.id(),"name",account.name(),"specialty",input.specialty(),"city",input.city(),"phone",input.phone()==null?"":input.phone(),"address",input.address()==null?"":input.address(),"description",input.description()==null?"":input.description())).retrieve().toEntity(byte[].class);
         } catch (org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Compte créé (ID "+account.id()+"), profil à compléter après rétablissement du service.");
         }
@@ -224,7 +224,7 @@ class Portal {
         String id=String.valueOf(input.get("id"));
         User account=java.util.Arrays.stream(accounts).filter(u->Long.toString(u.id()).equals(id)&&"DENTIST".equals(u.role())).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         return doctors.post().uri("/internal/doctors").header("X-Role","ADMIN").contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of("id",account.id(),"name",account.name(),"specialty",String.valueOf(input.getOrDefault("specialty","")),"city",String.valueOf(input.getOrDefault("city","")))).retrieve().toEntity(byte[].class);
+            .body(Map.of("id",account.id(),"name",account.name(),"specialty",String.valueOf(input.getOrDefault("specialty","")),"city",String.valueOf(input.getOrDefault("city","")),"phone",String.valueOf(input.getOrDefault("phone","")),"address",String.valueOf(input.getOrDefault("address","")),"description",String.valueOf(input.getOrDefault("description","")))).retrieve().toEntity(byte[].class);
     }
 
     private ResponseEntity<byte[]> forward(HttpMethod method, String path, User user, Object input) {

@@ -36,7 +36,8 @@ function renderDoctors(accounts,profiles,available){
  const target=el("doctors");target.replaceChildren();
  if(!available){target.textContent="Comptes indisponibles.";return;}
  const doctors=accounts.filter(a=>a.role==="DENTIST").map(a=>({...profiles.find(p=>Number(p.id)===Number(a.id)),...a}));
- table("doctors",doctors,[["Nom","name"],["Email","email"],["Spécialité","specialty"],["Ville","city"]]);
+ const select=el("profile-doctor");select.replaceChildren(new Option("Choisir un médecin",""),...doctors.map(d=>new Option(d.name+" · "+d.email,d.id)));select.onchange=()=>{const d=doctors.find(x=>String(x.id)===select.value);for(const key of ["specialty","city","phone","address","description"])el("profile-form").elements[key].value=d?.[key]||"";};
+ table("doctors",doctors,[["Nom","name"],["Email","email"],["Spécialité","specialty"],["Ville","city"],["Téléphone","phone"],["Adresse","address"]]);
  const t=target.querySelector("table");for(const title of ["Statut","Actions"]){const th=document.createElement("th");th.textContent=title;t.tHead.rows[0].append(th);}
  doctors.forEach((d,i)=>{
  const row=t.tBodies[0].rows[i];const badge=document.createElement("span");badge.className="account-badge "+(d.active?"active":"inactive");badge.textContent=d.active?"Actif":"Désactivé";row.insertCell().append(badge);
