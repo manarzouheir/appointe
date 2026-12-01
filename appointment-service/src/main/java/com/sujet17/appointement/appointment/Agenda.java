@@ -82,6 +82,7 @@ class Agenda {
 
     record Visit(
             long id,
+            long patientId,
             long slotId,
             long dentistId,
             String dentist,
@@ -100,7 +101,7 @@ class Agenda {
             """;
 
     private static final String VISIT_QUERY = """
-            SELECT a.id, a.slot_id, s.dentist_id,
+            SELECT a.id, a.patient_id, a.slot_id, s.dentist_id,
                    a.patient_name, a.starts_at, a.status
             FROM appointments a
             JOIN slots s ON s.id = a.slot_id
@@ -555,6 +556,7 @@ class Agenda {
 
         return new Visit(
                 rs.getLong("id"),
+                rs.getLong("patient_id"),
                 rs.getLong("slot_id"),
                 rs.getLong("dentist_id"),
                 doctor(rs.getLong("dentist_id")).name(),
