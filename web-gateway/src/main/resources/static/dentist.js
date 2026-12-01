@@ -441,7 +441,17 @@ byId('agenda-content').addEventListener('click', event => {
     const slot = state.schedule.find(item => item.id === Number(id));
     if (slot) removeAvailability(slot);
 });
-byId('dentist-login-button').onclick=()=>authenticate('DENTIST');
+byId('dentist-login-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const form=event.currentTarget, button=form.querySelector('button'), error=byId('dentist-login-error');
+ button.disabled=true;error.hidden=true;
+ try{
+ const user=await api('/session',{method:'POST',body:Object.fromEntries(new FormData(form))});
+ if(user.role!=='DENTIST'){await api('/session',{method:'DELETE'});state.user=null;throw Error('Compte dentiste requis.');}
+ state.user=user;form.reset();await showRoute();
+ }catch(e){error.textContent=message(e);error.hidden=false;}
+ finally{button.disabled=false;}
+});
 
 (async () => {
     try {
