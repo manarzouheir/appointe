@@ -573,7 +573,7 @@ byId("ai-form").onsubmit=async e=>{
  if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
  if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
  if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
- if((!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q))||(!specialtyRecognized&&/\b(?:un|une|voir|consulter|cherche|recherche|specialiste)\b/.test(q)&&!/\b(?:dentaire|dentiste|dentisterie|odontologie)\b/.test(q))){
+ if((!recognized&&!/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|nouvelle recherche|recommencer|peu importe|dentaire|dentiste|dentisterie|odontologie/.test(q))||(!specialtyRecognized&&!/\bmedecins?\b/.test(q)&&/\b(?:un|une|voir|consulter|cherche|recherche|specialiste)\b/.test(q)&&!/\b(?:dentaire|dentiste|dentisterie|odontologie)\b/.test(q))){
 
  try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set(doctors.map(d=>d.city).filter(Boolean))],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
  if(generation!==aiGeneration)return;
@@ -592,9 +592,11 @@ byId("ai-form").onsubmit=async e=>{
  else if(dental.length>1){aiBubble("Voici les spécialités dentaires disponibles : "+dental.join(", ")+". Laquelle souhaitez-vous ?");return;}
  else {aiBubble("Aucune spécialité dentaire n’est actuellement enregistrée. Spécialités disponibles : "+[...new Set(doctors.map(d=>d.specialty).filter(Boolean))].join(", ")+".");return;}
  }
- if(!aiCriteria.city||!aiCriteria.specialty){aiBubble(!aiCriteria.specialty?"Quelle spécialité souhaitez-vous ? Spécialités disponibles : "+[...new Set(doctors.map(d=>d.specialty).filter(Boolean))].join(", ")+".":"Dans quelle ville souhaitez-vous consulter ? Villes disponibles : "+[...new Set(doctors.filter(d=>!aiCriteria.specialty||aiSameSpecialty(d.specialty,aiCriteria.specialty)).map(d=>d.city).filter(Boolean))].join(", ")+".");return;}
+ const allDoctors=/\b(?:tous|toutes|tout|liste|quels|quelles)\b/.test(q)&&/\b(?:medecins?|docteurs?|specialites?)\b/.test(q);
+ if(allDoctors){delete aiCriteria.specialty;delete aiCriteria.name;}
+ if(!aiCriteria.city){aiBubble("Dans quelle ville souhaitez-vous consulter ? Villes disponibles : "+[...new Set(doctors.filter(d=>!aiCriteria.specialty||aiSameSpecialty(d.specialty,aiCriteria.specialty)).map(d=>d.city).filter(Boolean))].join(", ")+".");return;}
  const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||(k==="specialty"?aiSameSpecialty(d[k],aiCriteria[k]):(aiNorm(d[k])===aiNorm(aiCriteria[k])||(k==="city"&&aiCityGroups.some(g=>g.some(w=>aiHas(d[k],w))&&g.some(w=>aiHas(aiCriteria[k],w))))))));
- if(!matches.length){const cities=[...new Set(doctors.filter(d=>aiSameSpecialty(d.specialty,aiCriteria.specialty)).map(d=>d.city).filter(Boolean))];aiBubble("Aucun médecin en "+aiCriteria.specialty+" à "+aiCriteria.city+" ne correspond à votre recherche."+(cities.length?" Villes disponibles pour cette spécialité : "+cities.join(", ")+".":" Aucun médecin de cette spécialité n’est actuellement enregistré."));return;}
+ if(!matches.length){if(!aiCriteria.specialty){aiBubble("Aucun médecin actif ne correspond à votre recherche à "+aiCriteria.city+". Villes disponibles : "+[...new Set(doctors.map(d=>d.city).filter(Boolean))].join(", ")+".");return;}const cities=[...new Set(doctors.filter(d=>aiSameSpecialty(d.specialty,aiCriteria.specialty)).map(d=>d.city).filter(Boolean))];aiBubble("Aucun médecin en "+aiCriteria.specialty+" à "+aiCriteria.city+" ne correspond à votre recherche."+(cities.length?" Villes disponibles pour cette spécialité : "+cities.join(", ")+".":" Aucun médecin de cette spécialité n’est actuellement enregistré."));return;}
  const request=[aiCriteria.date,aiCriteria.time].filter(Boolean).join(" ")||"prochains créneaux";
  const results=await Promise.allSettled(matches.map(d=>api("/assistant",{method:"POST",body:{doctorId:Number(d.id),message:request}})));
  if(generation!==aiGeneration)return;
