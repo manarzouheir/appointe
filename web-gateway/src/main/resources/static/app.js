@@ -535,6 +535,7 @@ byId("ai-launch").onclick=()=>{location.hash="assistant";};
 byId("ai-close").onclick=()=>{location.hash="accueil";};
 
 const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const aiCityGroups=[["casa","casablanca","dar beida","dar el beida"],["fes","fez"],["marrakech","marrakesh","kech"],["tanger","tangier"],["tetouan","tetuan"],["meknes","meknes"],["rabat","rbat"],["agadir","agadir"]];
 const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","dentaire","medecine dentaire","chirurgie dentaire","chirurgien dentiste","omnipratique","odontologie","odontologue"],["cardio","cardiologie","cardiologue"],["dermato","dermatologie","dermatologue"],["pediatre","pediatrie","pedia"],["gyneco","gynecologie","gynecologue"],["ophtalmo","ophtalmologie","ophtalmologue"],["orl","oto rhino laryngologie"],["generaliste","medecine generale","medecin generaliste"],["neuro","neurologie","neurologue"],["gastro","gastro enterologie","gastro enterologue"],["rhumato","rhumatologie","rhumatologue"],["orthopedie","orthopediste"]];
 const aiWords=s=>aiNorm(s).replace(/[^a-z0-9]+/g," ").trim();
 const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
@@ -562,12 +563,12 @@ byId("ai-form").onsubmit=async e=>{
  if(intent.specialty)aiCriteria.specialty=intent.specialty;
  if(intent.date)aiCriteria.date=intent.date;
  if(intent.time)aiCriteria.time=intent.time;
- if(intent.reply&&!intent.city&&!intent.specialty&&!intent.date&&!intent.time&&!/\b(dentaire|dentiste|dentisterie|dents|odontologie)\b/.test(q)){aiBubble(intent.reply);return;}
+ if(intent.reply&&!intent.city&&!intent.specialty&&!intent.date&&!intent.time&&!aiCityGroups.some(g=>g.some(w=>aiHas(q,w)))&&!/\b(dentaire|dentiste|dentisterie|dents|odontologie)\b/.test(q)){aiBubble(intent.reply);return;}
  }
 
  for(const field of ["city","specialty","name"]){
  const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
- const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v)));
+ const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v))||(field==="city"&&aiCityGroups.some(g=>g.some(w=>aiHas(v,w))&&g.some(w=>aiHas(q,w)))));
  const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?(aiGroup(v)||[]):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
  const match=exact||((!intent?.[field]&&candidates.length&&(!candidates[1]||candidates[0].score<candidates[1].score))?candidates[0].v:null);
  if(match)aiCriteria[field]=match;
@@ -581,7 +582,7 @@ byId("ai-form").onsubmit=async e=>{
  else if(dental.length>1){aiBubble("Voici les spécialités dentaires disponibles : "+dental.join(", ")+". Laquelle souhaitez-vous ?");return;}
  else {aiBubble("Aucune spécialité dentaire n’est actuellement enregistrée. Spécialités disponibles : "+[...new Set(doctors.map(d=>d.specialty).filter(Boolean))].join(", ")+".");return;}
  }
- if(!aiCriteria.city||!aiCriteria.specialty){aiBubble(!aiCriteria.specialty?"Quelle spécialité souhaitez-vous ? Spécialités disponibles : "+[...new Set(doctors.map(d=>d.specialty).filter(Boolean))].join(", ")+".":"Dans quelle ville souhaitez-vous consulter ?");return;}
+ if(!aiCriteria.city||!aiCriteria.specialty){aiBubble(!aiCriteria.specialty?"Quelle spécialité souhaitez-vous ? Spécialités disponibles : "+[...new Set(doctors.map(d=>d.specialty).filter(Boolean))].join(", ")+".":"Dans quelle ville souhaitez-vous consulter ? Villes disponibles : "+[...new Set(doctors.filter(d=>!aiCriteria.specialty||aiSameSpecialty(d.specialty,aiCriteria.specialty)).map(d=>d.city).filter(Boolean))].join(", ")+".");return;}
  const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||(k==="specialty"?aiSameSpecialty(d[k],aiCriteria[k]):aiNorm(d[k])===aiNorm(aiCriteria[k]))));
  if(!matches.length){aiBubble("Aucun médecin ne correspond à ces critères.");return;}
  const request=[aiCriteria.date,aiCriteria.time].filter(Boolean).join(" ")||"prochains créneaux";
