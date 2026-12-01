@@ -261,52 +261,42 @@ function slotButtons(slots) {
 }
 
 async function booking(dentist, visit = null) {
-    if (state.user?.role === 'DENTIST') {
-        notify('Connectez-vous à un compte patient pour réserver.');
-        return;
-    }
-    const context = { dentist, visit, slots: [], date: '', preference: '', phase: 'selection', refresh: 0 };
-    state.booking = context;
-    openDialog(visit ? 'Déplacer le rendez-vous' : 'Choisir un créneau', dentist.name + ' · ' + dentist.specialty,
-        `<div class="two-cols">
-            <label>Jour disponible<select id="booking-day" disabled><option>Chargement…</option></select></label>
-            <label>Horaire préféré<select id="booking-preference">
-                <option value="">Indifférent</option><option value="matin">Matin</option><option value="apres-midi">Après-midi</option>
-            </select></label>
-        </div>
-        <div class="recommended-box" id="recommended"></div>
-        <div class="recommended-box"><h3>Créneaux du jour</h3><div id="day-slots"></div></div>`,
-        () => { if (state.booking === context) state.booking = null; });
-    byId('booking-day').addEventListener('change', async event => {
-        context.date = event.target.value;
-        renderDay(context);
-        await recommendations(context);
-    });
-    byId('booking-preference').addEventListener('change', async event => {
-        context.preference = event.target.value;
-        await recommendations(context);
-    });
-    try {
-        const slots = await api(`/dentists/${dentist.id}/slots`);
-        if (state.booking !== context) return;
-        context.slots = slots;
-        const dates = [...new Set(slots.map(slot => slot.startsAt.slice(0, 10)))];
-        const selector = byId('booking-day');
-        selector.replaceChildren(...dates.map(date =>
-            new Option(formatLongDay.format(new Date(date + 'T00:00:00Z')), date)));
-        selector.disabled = !dates.length;
-        if (!dates.length) selector.add(new Option('Aucun jour disponible', ''));
-        context.date = dates[0] || '';
-        renderDay(context);
-        await recommendations(context);
-    } catch (error) {
-        if (state.booking === context) dialogError(error);
-    }
+    if (state.user?.role === 'DENTIST') { notify('Connectez-vous à un compte patient pour réserver.'); return; }
+    if (!dentist) { notify('Ce médecin est indisponible.'); return; }
+    const context={dentist,visit,slots:[],date:'',month:today().slice(0,7),phase:'selection',refresh:0};
+    state.booking=context;
+    openDialog(visit?'Déplacer le rendez-vous':'Choisir un créneau',dentist.name+' · '+dentist.specialty,
+        '<div id="patient-calendar" aria-label="Calendrier des disponibilités"></div><p class="booking-legend">Vert : disponible · Gris : indisponible</p><div class="recommended-box"><h3 id="booking-day-title">Choisissez une journée</h3><div id="day-slots" aria-live="polite">Chargement des disponibilités…</div></div><button type="button" class="button secondary" id="booking-refresh">Actualiser les disponibilités</button>',
+        ()=>{if(state.booking===context)state.booking=null;});
+    const refresh=async()=>{
+        const seq=++context.refresh;
+        byId('booking-refresh').disabled=true;
+        try{
+            const slots=await api('/dentists/'+dentist.id+'/slots');
+            if(state.booking!==context||context.phase!=='selection'||seq!==context.refresh)return;
+            context.slots=slots;
+            const dates=[...new Set(slots.map(s=>s.startsAt.slice(0,10)))].sort();
+            if(!dates.includes(context.date)) {context.date=dates[0]||'';context.month=(context.date||today()).slice(0,7);}
+            renderPatientCalendar(context);renderDay(context);
+        }catch(e){if(state.booking===context&&context.phase==='selection'){context.slots=[];context.date='';renderPatientCalendar(context);byId('day-slots').textContent='Disponibilités indisponibles. Veuillez actualiser.';dialogError(e);}}
+        finally{if(state.booking===context&&byId('booking-refresh'))byId('booking-refresh').disabled=false;}
+    };
+    byId('booking-refresh').onclick=refresh;
+    await refresh();
 }
-
-function renderDay(context) {
-    const slots = context.slots.filter(slot => slot.startsAt.slice(0, 10) === context.date);
-    byId('day-slots').innerHTML = slots.length ? slotButtons(slots) : '<p>Aucun créneau disponible.</p>';
+function renderPatientCalendar(context){
+    const root=byId('patient-calendar');if(!root)return;
+    const [year,month]=context.month.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
+    const counts=new Map();for(const s of context.slots){const d=s.startsAt.slice(0,10);counts.set(d,(counts.get(d)||0)+1);}
+    const limit=new Date(Date.parse(today()+'T00:00:00Z')+59*86400000).toISOString().slice(0,7);
+    root.innerHTML='<div class="booking-calendar-heading"><button type="button" class="button secondary" id="booking-prev" aria-label="Mois précédent">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button type="button" class="button secondary" id="booking-next" aria-label="Mois suivant">›</button></div><div class="booking-calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(x=>'<span>'+x+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=context.month+'-'+String(i+1).padStart(2,'0'),n=counts.get(d)||0;return '<button type="button" data-booking-date="'+d+'" aria-pressed="'+(d===context.date)+'" aria-label="'+d+' : '+n+' créneaux libres" '+(!n||d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
+    for(const [id,delta] of [['booking-prev',-1],['booking-next',1]]){const b=byId(id);b.disabled=delta<0?context.month<=today().slice(0,7):context.month>=limit;b.onclick=()=>{context.month=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);renderPatientCalendar(context);};}
+    root.querySelectorAll('[data-booking-date]').forEach(b=>b.onclick=()=>{context.date=b.dataset.bookingDate;renderPatientCalendar(context);renderDay(context);});
+}
+function renderDay(context){
+    const slots=context.slots.filter(s=>s.startsAt.slice(0,10)===context.date);
+    byId('booking-day-title').textContent=context.date?formatLongDay.format(new Date(context.date+'T00:00:00Z'))+' · '+slots.length+' créneau(x) libre(s)':'Aucune journée disponible';
+    byId('day-slots').innerHTML=slots.length?['Matin','Après-midi'].map((label,i)=>{const group=slots.filter(s=>(Number(s.startsAt.slice(11,13))<12)===(i===0));return group.length?'<h4>'+label+'</h4>'+slotButtons(group):'';}).join(''):'<p>Aucun créneau disponible. Essayez un autre médecin ou actualisez.</p>';
 }
 
 async function recommendations(context) {
@@ -350,6 +340,8 @@ function confirmBooking(context, slot) {
         </form>`);
     byId('other-slot').addEventListener('click', () => booking(context.dentist, context.visit));
     handleForm('confirm-booking', async () => {
+        const fresh=await api('/dentists/'+context.dentist.id+'/slots');
+        if(!fresh.some(s=>Number(s.id)===Number(slot.id)))throw new Error('Ce créneau n’est plus disponible. Choisissez un autre créneau.');
         await api(context.visit ? `/visits/${context.visit.id}` : '/visits',
             { method: context.visit ? 'PUT' : 'POST', body: { slotId: slot.id } });
         state.booking = null;
