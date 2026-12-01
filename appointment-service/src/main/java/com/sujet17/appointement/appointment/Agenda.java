@@ -24,10 +24,12 @@ class Agenda {
 
     private final JdbcTemplate database;
     private final RestClient doctors;
+    private final RestClient identity;
 
     Agenda(
             JdbcTemplate database,
             @Value("${app.doctor-url}") String url,
+            @Value("${app.identity-url}") String identityUrl,
             @Value("${app.internal-key}") String key
     ) {
         this.database = database;
@@ -45,6 +47,15 @@ class Agenda {
                 .requestFactory(factory)
                 .defaultHeader("X-Internal-Key", key)
                 .build();
+        this.identity=RestClient.builder().baseUrl(identityUrl).requestFactory(factory).defaultHeader("X-Internal-Key",key).build();
+    }
+
+    record Account(boolean active, String role) {}
+    private boolean activeDoctor(long id) {
+        try {
+            Account account=identity.get().uri("/internal/accounts/{id}/session",id).retrieve().body(Account.class);
+            return account!=null && account.active() && "DENTIST".equals(account.role());
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) { return false; }
     }
 
     private Dentist doctor(long id) {
@@ -160,6 +171,7 @@ class Agenda {
             String preference,
             boolean recommended
     ) {
+        if (!activeDoctor(dentist)) return List.of();
         ensureDefaultSlots(dentist);
         return database.query(
                 SLOT_QUERY + """
@@ -499,6 +511,7 @@ class Agenda {
     // Vérification de la disponibilité
 
     private void ensureAvailable(Slot slot) {
+        if (!activeDoctor(slot.dentistId())) throw error(HttpStatus.CONFLICT, "Ce médecin est indisponible.");
 
         if (!slot.startsAt().isAfter(now())
                 || database.queryForObject(

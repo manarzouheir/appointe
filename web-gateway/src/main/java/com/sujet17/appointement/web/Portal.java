@@ -95,8 +95,13 @@ class Portal {
         return assistant.post().uri("/internal/assistant").header("X-User",Long.toString(user.id())).header("X-Role",user.role()).contentType(MediaType.APPLICATION_JSON).body(input).retrieve().toEntity(byte[].class);
     }
     @GetMapping("/dentists")
-    ResponseEntity<byte[]> dentists() {
-        return doctors.get().uri("/internal/doctors").retrieve().toEntity(byte[].class);
+    java.util.List<Map> dentists(HttpServletRequest request) {
+        User viewer=currentUser(request);
+        Map[] profiles=doctors.get().uri("/internal/doctors").retrieve().body(Map[].class);
+        if(viewer!=null && "ADMIN".equals(viewer.role())) return java.util.Arrays.asList(profiles);
+        User[] accounts=identity.get().uri("/internal/accounts/all").header("X-Role","ADMIN").retrieve().body(User[].class);
+        var active=java.util.Arrays.stream(accounts).filter(u->u.active()&&"DENTIST".equals(u.role())).map(User::id).collect(java.util.stream.Collectors.toSet());
+        return java.util.Arrays.stream(profiles).filter(d->active.contains(Long.parseLong(String.valueOf(d.get("id"))))).toList();
     }
 
     @GetMapping("/dentists/{id}/slots")
