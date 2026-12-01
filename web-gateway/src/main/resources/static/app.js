@@ -552,14 +552,25 @@ byId("ai-form").onsubmit=async e=>{
  if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un médecin par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
  const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
  const q=aiNorm(question);
+ let intent=null;
+ try{intent=await api("/assistant",{method:"POST",body:{doctorId:0,message:question,cities:[...new Set(doctors.map(d=>d.city).filter(Boolean))],specialties:[...new Set(doctors.map(d=>d.specialty).filter(Boolean))]}});}catch(e){}
+ if(generation!==aiGeneration)return;
+ if(intent?.ai){
+ if(intent.city)aiCriteria.city=intent.city;
+ if(intent.specialty)aiCriteria.specialty=intent.specialty;
+ if(intent.date)aiCriteria.date=intent.date;
+ if(intent.time)aiCriteria.time=intent.time;
+ if(intent.reply&&!intent.city&&!intent.specialty&&!intent.date&&!intent.time){aiBubble(intent.reply);return;}
+ }
+
  for(const field of ["city","specialty","name"]){
  const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
  const match=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v)));
  if(match)aiCriteria[field]=match;
  }
  if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
- if(/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
- if(/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
+ if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
+ if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
  if(!aiCriteria.city||!aiCriteria.specialty){aiBubble("Précisez "+(!aiCriteria.specialty?"la spécialité recherchée":"la ville souhaitée")+".");return;}
  const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||(k==="specialty"?aiSameSpecialty(d[k],aiCriteria[k]):aiNorm(d[k])===aiNorm(aiCriteria[k]))));
  if(!matches.length){aiBubble("Aucun médecin ne correspond à ces critères.");return;}
