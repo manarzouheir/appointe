@@ -386,8 +386,15 @@ function renderAgenda(){
  target.innerHTML='<div class="actions"><button type="button" class="button secondary" id="unblock-day">Débloquer la journée</button><button type="button" class="button secondary" id="block-range">Bloquer une plage</button><button type="button" class="button danger" id="block-day">Bloquer la journée</button></div><div class="table-wrap" style="margin-top:20px"><table><thead><tr><th>Début</th><th>Fin</th><th>Statut</th><th>Patient</th><th>Action</th></tr></thead><tbody></tbody></table></div>';
  const maxDay=new Date(Date.parse(today()+'T00:00:00Z')+59*86400000).toISOString().slice(0,10);
  const body=target.querySelector('tbody');
+ const pastCount=shown.filter(h=>date+'T'+h+':00'<=now()).length;
+ let pastBody=null;
+ if(pastCount){
+ const details=document.createElement('details');details.style.cssText='margin-top:16px;border:1px solid #ddd;border-radius:10px;padding:12px';
+ const summary=document.createElement('summary');summary.textContent='Créneaux passés ('+pastCount+')';summary.style.cssText='cursor:pointer;font-weight:600';details.append(summary);
+ const wrap=document.createElement('div');wrap.className='table-wrap';wrap.style.marginTop='12px';const table=body.closest('table').cloneNode(true);pastBody=table.querySelector('tbody');wrap.append(table);details.append(wrap);target.insertBefore(details,body.closest('.table-wrap'));
+ }
  for(const h of shown){
- const slot=slots.find(s=>time(s.startsAt)===h),past=date+'T'+h+':00'<=now(),row=body.insertRow();
+ const slot=slots.find(s=>time(s.startsAt)===h),past=date+'T'+h+':00'<=now(),row=(past&&pastBody?pastBody:body).insertRow();
  row.insertCell().textContent=h;row.insertCell().textContent=hours[hours.indexOf(h)+1]||'00:00';
  const visit=state.visits.find(v=>v.status==='CONFIRMED'&&v.startsAt.startsWith(date)&&time(v.startsAt)===h);
  const booked=!!visit||!!slot?.booked;
@@ -395,7 +402,7 @@ function renderAgenda(){
  row.insertCell().textContent=visit?.patient||'—';
  const button=document.createElement('button');button.type='button';button.className='button secondary';button.textContent=booked?'Protégé':past?'—':slot?'Bloquer':'Débloquer';button.disabled=past||booked||date>maxDay;button.onclick=async()=>{if(slot){removeAvailability(slot);return;}try{await api('/schedule',{method:'POST',body:{date,start:h,end:hours[hours.indexOf(h)+1]}});await dentistDashboard(routeSequence);}catch(e){notify(message(e));}};row.insertCell().append(button);
  }
- if(!shown.length){const cell=body.insertRow().insertCell();cell.colSpan=4;cell.textContent='Aucun créneau ouvert. Ajoutez vos horaires pour cette journée.';}
+ if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=5;cell.textContent='Aucun créneau à venir pour cette journée.';}
  byId('unblock-day').onclick=async()=>{const start=shown.find(h=>date+'T'+h+':00'>now());if(!start)return;try{await api('/schedule',{method:'POST',body:{date,start,end:'19:00'}});await dentistDashboard(routeSequence);}catch(e){notify(message(e));}};
  const block=async(start,end)=>{
  const candidates=slots.filter(s=>time(s.startsAt)>=start&&time(s.startsAt)<end&&s.startsAt>now()&&!s.booked);
