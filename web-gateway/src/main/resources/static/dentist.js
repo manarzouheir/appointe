@@ -368,16 +368,16 @@ async function dentistDashboard(sequence) {
 
 let calendarMonth='', agendaReady=false;
 function renderAgenda(){
- const input=byId('agenda-date');if(!input.value)input.value=today();
+ const input=byId('agenda-date');input.min=today();if(!input.value||input.value<today())input.value=today();
  const date=input.value,isSchedule=false;
- if(!calendarMonth)calendarMonth=date.slice(0,7);
+ if(!calendarMonth||calendarMonth<today().slice(0,7))calendarMonth=date.slice(0,7);
  byId('agenda-title').textContent='Planning du '+day(date);
  byId('agenda-note').textContent='Consultez vos rendez-vous et gérez vos créneaux au même endroit.';
  document.querySelectorAll('[data-tab]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.tab===state.tab)));
  const [year,month]=calendarMonth.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
- const calendar=byId('calendar');calendar.innerHTML='<div class="section-heading"><button class="button secondary" id="cal-prev" type="button">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button class="button secondary" id="cal-next" type="button">›</button></div><div class="calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=calendarMonth+'-'+String(i+1).padStart(2,'0');const blocked=agendaReady&&d>=today()&&d<=new Date(Date.parse(today()+'T00:00:00Z')+59*86400000).toISOString().slice(0,10)&&!state.schedule.some(s=>s.startsAt.startsWith(d))&&!state.visits.some(v=>v.status==='CONFIRMED'&&v.startsAt.startsWith(d));return '<button '+(blocked?'style="background:#e5e7eb;color:#64748b" title="Journée bloquée — sélectionner pour débloquer" ':'')+'type="button" data-day="'+d+'" aria-pressed="'+(d===date)+'" '+(isSchedule&&d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
- for(const [id,delta] of [['cal-prev',-1],['cal-next',1]])byId(id).onclick=()=>{calendarMonth=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);renderAgenda();};
- calendar.querySelectorAll('[data-day]').forEach(button=>button.onclick=()=>{input.value=button.dataset.day;renderAgenda();});
+ const calendar=byId('calendar');calendar.innerHTML='<div class="section-heading"><button class="button secondary" id="cal-prev" type="button">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button class="button secondary" id="cal-next" type="button">›</button></div><div class="calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=calendarMonth+'-'+String(i+1).padStart(2,'0');const blocked=agendaReady&&d>=today()&&d<=new Date(Date.parse(today()+'T00:00:00Z')+59*86400000).toISOString().slice(0,10)&&!state.schedule.some(s=>s.startsAt.startsWith(d))&&!state.visits.some(v=>v.status==='CONFIRMED'&&v.startsAt.startsWith(d));return '<button '+(blocked?'style="background:#e5e7eb;color:#64748b" title="Journée bloquée — sélectionner pour débloquer" ':'')+'type="button" data-day="'+d+'" aria-pressed="'+(d===date)+'" '+(d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
+ for(const [id,delta] of [['cal-prev',-1],['cal-next',1]]){const b=byId(id);b.disabled=delta<0&&calendarMonth<=today().slice(0,7);b.onclick=()=>{const next=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);if(next<today().slice(0,7))return;calendarMonth=next;renderAgenda();};}
+ calendar.querySelectorAll('[data-day]').forEach(button=>button.onclick=()=>{if(button.disabled||button.dataset.day<today())return;input.value=button.dataset.day;renderAgenda();});
  const target=byId('agenda-content');
  if(!agendaReady){target.textContent='Agenda indisponible. Vérifiez la connexion au service des rendez-vous.';return;}
  const slots=state.schedule.filter(s=>s.startsAt.startsWith(date));
