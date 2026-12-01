@@ -544,6 +544,12 @@ byId("ai-form").onsubmit=async e=>{
  e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
  try{
+ const greeting=aiNorm(question).replace(/[!?.,]+/g,"").trim();
+ if(/^(bonjour|bonsoir|salut|hello|coucou|salam|salam alaykoum|bonjour ca va|salut ca va)$/.test(greeting)){aiBubble("Bonjour ! 😊 Je suis votre assistant dentaire. Comment puis-je vous aider aujourd’hui ?");return;}
+ if(/^(merci|merci beaucoup|super merci)$/.test(greeting)){aiBubble("Avec plaisir ! Je reste disponible pour vous aider.");return;}
+ if(/^(au revoir|a bientot|bonne journee)$/.test(greeting)){aiBubble("À bientôt ! Prenez soin de vous.");return;}
+ if(/^(ca va|comment vas tu|comment allez vous)$/.test(greeting)){aiBubble("Très bien, merci ! Comment puis-je vous aider ?");return;}
+ if(/^(aide|que peux tu faire|comment ca marche)$/.test(greeting)){aiBubble("Je peux vous aider à trouver un dentiste par spécialité et ville, consulter ses disponibilités et réserver un rendez-vous.");return;}
  const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
  const q=aiNorm(question);
  for(const field of ["city","specialty","name"]){
