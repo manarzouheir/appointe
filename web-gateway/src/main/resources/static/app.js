@@ -525,22 +525,46 @@ window.addEventListener('hashchange', showRoute);
 })();
 
 
+let aiCriteria={};
 function syncAssistant(){
  const id=state.user?.role==="PATIENT"?state.user.id:null;
- if(aiOwner!==id){aiOwner=id;aiGeneration++;byId("ai-log").replaceChildren();byId("ai-message").value="";byId("ai-doctor").replaceChildren();byId("ai-panel").hidden=true;byId("ai-launch").setAttribute("aria-expanded","false");}
+ if(aiOwner!==id){aiOwner=id;aiGeneration++;byId("ai-log").replaceChildren();byId("ai-message").value="";aiCriteria={};byId("ai-panel").hidden=true;byId("ai-launch").setAttribute("aria-expanded","false");}
  byId("ai-launch").hidden=!id;
 }
 function aiBubble(text,kind="bot"){const n=document.createElement("p");n.className="ai-bubble "+kind;n.textContent=text;byId("ai-log").append(n);n.scrollIntoView({block:"nearest"});}
 byId("ai-launch").onclick=async()=>{
  const panel=byId("ai-panel");panel.hidden=!panel.hidden;byId("ai-launch").setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden)return;
- if(!byId("ai-log").children.length)aiBubble("Bonjour ! Choisissez un médecin puis indiquez vos préférences. Je vous proposerai des créneaux disponibles.");
- const generation=aiGeneration;try{const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;byId("ai-doctor").replaceChildren(...doctors.map(d=>new Option(d.name+" · "+d.specialty+" · "+d.city,d.id)));}catch(e){aiBubble(message(e));}
+ if(!byId("ai-log").children.length)aiBubble("Bonjour ! Indiquez la spécialité, la ville et vos préférences de rendez-vous.");
+ const generation=aiGeneration;try{const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;}catch(e){aiBubble(message(e));}
 };
 byId("ai-close").onclick=()=>{byId("ai-panel").hidden=true;byId("ai-launch").setAttribute("aria-expanded","false");};
+
+const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 byId("ai-form").onsubmit=async e=>{
- e.preventDefault();const generation=aiGeneration,doctorId=Number(byId("ai-doctor").value),input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question||!doctorId)return;
+ e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
  aiBubble(question,"human");input.value="";button.disabled=true;button.textContent="Recherche…";
- try{const answer=await api("/assistant",{method:"POST",body:{doctorId,message:question}});if(generation!==aiGeneration)return;aiBubble(answer.reply);if(!answer.ai)aiBubble("Mode recommandations : modèle IA indisponible ou aucun créneau.");
- for(const slot of answer.slots||[]){const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent=formatDateTime(slot.startsAt)+" · Voir les créneaux";b.onclick=()=>{const doctor=state.dentists.find(d=>Number(d.id)===doctorId);if(doctor){byId("ai-close").click();booking(doctor);}};byId("ai-log").append(b);}
+ try{
+ const doctors=await api("/dentists");if(generation!==aiGeneration)return;state.dentists=doctors;
+ const q=aiNorm(question);
+ for(const field of ["city","specialty","name"]){
+ const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
+ const match=values.find(v=>q.includes(aiNorm(v))||(field==="specialty"&&aiNorm(v).length>7&&q.includes(aiNorm(v).slice(0,8))));
+ if(match)aiCriteria[field]=match;
+ }
+ if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
+ if(/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
+ if(/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
+ if(!aiCriteria.city||!aiCriteria.specialty){aiBubble("Précisez "+(!aiCriteria.specialty?"la spécialité recherchée":"la ville souhaitée")+".");return;}
+ const matches=doctors.filter(d=>["city","specialty","name"].every(k=>!aiCriteria[k]||aiNorm(d[k])===aiNorm(aiCriteria[k])));
+ if(!matches.length){aiBubble("Aucun médecin ne correspond à ces critères.");return;}
+ const request=[aiCriteria.date,aiCriteria.time].filter(Boolean).join(" ")||"prochains créneaux";
+ const results=await Promise.allSettled(matches.map(d=>api("/assistant",{method:"POST",body:{doctorId:Number(d.id),message:request}})));
+ if(generation!==aiGeneration)return;
+ let count=0,failed=0;
+ results.forEach((r,i)=>{if(r.status!=="fulfilled"){failed++;return;}const d=matches[i],slots=r.value.slots||[];if(!slots.length)return;count+=slots.length;aiBubble(d.name+" · "+d.specialty+" · "+d.city);
+ for(const slot of slots){const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent=formatDateTime(slot.startsAt)+" · Réserver";b.onclick=()=>{if(generation!==aiGeneration)return;byId("ai-close").click();const context={dentist:d,visit:null,slots:[slot]};state.booking=context;confirmBooking(context,slot);};byId("ai-log").append(b);}
+ });
+ if(!count)aiBubble(failed?"Impossible de vérifier toutes les disponibilités. Réessayez.":"Aucun créneau libre pour ces critères. Essayez une autre date.");
+ else aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
  }catch(e){if(generation===aiGeneration)aiBubble(message(e));}finally{button.disabled=false;button.textContent="Envoyer";}
 };
