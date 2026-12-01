@@ -411,7 +411,11 @@ function renderAgenda(){
  openDialog('Bloquer toute la journée ?',date,`<form id="block-day-form" class="stack"><p>Tous les créneaux libres futurs de cette journée seront retirés. Les rendez-vous réservés seront conservés.</p><button type="submit" class="button danger">Confirmer le blocage</button></form>`);
  handleForm('block-day-form',async()=>block('00:00','24:00'));
  };
- for(const id of ['unblock-day','block-range','block-day'])byId(id).disabled=date<today()||date>maxDay;
+ const future=shown.filter(h=>date+'T'+h+':00'>now());
+ const manageable=date>=today()&&date<=maxDay;
+ const hasBlocked=manageable&&future.some(h=>!slots.some(s=>time(s.startsAt)===h)&&!state.visits.some(v=>v.status==='CONFIRMED'&&v.startsAt.startsWith(date)&&time(v.startsAt)===h));
+ const hasFree=manageable&&future.some(h=>slots.some(s=>time(s.startsAt)===h&&!s.booked)&&!state.visits.some(v=>v.status==='CONFIRMED'&&v.startsAt.startsWith(date)&&time(v.startsAt)===h));
+ for(const [id,visible] of [['unblock-day',hasBlocked],['block-range',hasFree],['block-day',hasFree]]){const button=byId(id);button.disabled=!visible;button.hidden=!visible;button.style.display=visible?'':'none';}
 }
 
 function addAvailability() {
