@@ -539,6 +539,8 @@ const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["p
 const aiWords=s=>aiNorm(s).replace(/[^a-z0-9]+/g," ").trim();
 const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
 const aiGroup=s=>aiSpecialtyGroups.find(g=>g.some(w=>aiHas(s,w)));
+const aiDistance=(a,b)=>{let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let row=[i];for(let t=1;t<=b.length;t++)row[t]=Math.min(row[t-1]+1,prev[t]+1,prev[t-1]+(a[i-1]===b[t-1]?0:1));prev=row;}return prev[b.length];};
+const aiTypoScore=(q,alias)=>{const a=aiWords(alias),words=aiWords(q).split(" "),n=a.split(" ").length;if(a.length<5)return Infinity;let best=Infinity;for(let i=0;i+n<=words.length;i++){const w=words.slice(i,i+n).join(" "),d=aiDistance(w,a);if(d<=(a.length>=8?2:1))best=Math.min(best,d);}return best;};
 const aiSameSpecialty=(a,b)=>aiNorm(a)===aiNorm(b)||!!(aiGroup(a)&&aiGroup(a)===aiGroup(b));
 byId("ai-form").onsubmit=async e=>{
  e.preventDefault();const generation=aiGeneration,input=byId("ai-message"),question=input.value.trim(),button=e.currentTarget.querySelector("button");if(!question)return;
@@ -565,7 +567,9 @@ byId("ai-form").onsubmit=async e=>{
 
  for(const field of ["city","specialty","name"]){
  const values=[...new Set(doctors.map(d=>d[field]))].filter(Boolean).sort((a,b)=>b.length-a.length);
- const match=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v)));
+ const exact=values.find(v=>aiHas(q,v)||(field==="specialty"&&aiSameSpecialty(q,v)));
+ const candidates=values.map(v=>({v,score:Math.min(...[v,...(field==="specialty"?(aiGroup(v)||[]):[])].map(alias=>aiTypoScore(q,alias)))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score);
+ const match=exact||((!intent?.[field]&&candidates.length&&(!candidates[1]||candidates[0].score<candidates[1].score))?candidates[0].v:null);
  if(match)aiCriteria[field]=match;
  }
  if(/nouvelle recherche|recommencer|peu importe/.test(q))aiCriteria={};
