@@ -274,8 +274,8 @@ async function booking(dentist, visit = null) {
         try{
             const slots=await api('/dentists/'+dentist.id+'/slots');
             if(state.booking!==context||context.phase!=='selection'||seq!==context.refresh)return;
-            context.slots=slots;
-            const dates=[...new Set(slots.map(s=>s.startsAt.slice(0,10)))].sort();
+            context.slots=slots.filter(s=>new Date(s.startsAt).getTime()>Date.now()&&s.startsAt.slice(0,10)>=today());
+            const dates=[...new Set(context.slots.map(s=>s.startsAt.slice(0,10)))].sort();
             if(!dates.includes(context.date)) {context.date=dates[0]||'';context.month=(context.date||today()).slice(0,7);}
             renderPatientCalendar(context);renderDay(context);
         }catch(e){if(state.booking===context&&context.phase==='selection'){context.slots=[];context.date='';renderPatientCalendar(context);byId('day-slots').textContent='Disponibilités indisponibles. Veuillez actualiser.';dialogError(e);}}
@@ -286,15 +286,16 @@ async function booking(dentist, visit = null) {
 }
 function renderPatientCalendar(context){
     const root=byId('patient-calendar');if(!root)return;
+    if(context.month<today().slice(0,7))context.month=today().slice(0,7);
     const [year,month]=context.month.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
     const counts=new Map();for(const s of context.slots){const d=s.startsAt.slice(0,10);counts.set(d,(counts.get(d)||0)+1);}
     const limit=new Date(Date.parse(today()+'T00:00:00Z')+59*86400000).toISOString().slice(0,7);
     root.innerHTML='<div class="booking-calendar-heading"><button type="button" class="button secondary" id="booking-prev" aria-label="Mois précédent">‹</button><strong>'+new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(first)+'</strong><button type="button" class="button secondary" id="booking-next" aria-label="Mois suivant">›</button></div><div class="booking-calendar-grid">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(x=>'<span>'+x+'</span>').join('')+'<span></span>'.repeat(offset)+Array.from({length:days},(_,i)=>{const d=context.month+'-'+String(i+1).padStart(2,'0'),n=counts.get(d)||0;return '<button type="button" data-booking-date="'+d+'" aria-pressed="'+(d===context.date)+'" aria-label="'+d+' : '+n+' créneaux libres" '+(!n||d<today()?'disabled':'')+'>'+ (i+1)+'</button>';}).join('')+'</div>';
-    for(const [id,delta] of [['booking-prev',-1],['booking-next',1]]){const b=byId(id);b.disabled=delta<0?context.month<=today().slice(0,7):context.month>=limit;b.onclick=()=>{context.month=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);renderPatientCalendar(context);};}
-    root.querySelectorAll('[data-booking-date]').forEach(b=>b.onclick=()=>{context.date=b.dataset.bookingDate;renderPatientCalendar(context);renderDay(context);});
+    for(const [id,delta] of [['booking-prev',-1],['booking-next',1]]){const b=byId(id);b.disabled=delta<0?context.month<=today().slice(0,7):context.month>=limit;b.onclick=()=>{const next=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);if(next<today().slice(0,7)||next>limit)return;context.month=next;renderPatientCalendar(context);};}
+    root.querySelectorAll('[data-booking-date]').forEach(b=>b.onclick=()=>{if(b.disabled||b.dataset.bookingDate<today())return;context.date=b.dataset.bookingDate;renderPatientCalendar(context);renderDay(context);});
 }
 function renderDay(context){
-    const slots=context.slots.filter(s=>s.startsAt.slice(0,10)===context.date);
+    const slots=context.slots.filter(s=>s.startsAt.slice(0,10)===context.date&&new Date(s.startsAt).getTime()>Date.now());
     byId('booking-day-title').textContent=context.date?formatLongDay.format(new Date(context.date+'T00:00:00Z'))+' · '+slots.length+' créneau(x) libre(s)':'Aucune journée disponible';
     byId('day-slots').innerHTML=slots.length?['Matin','Après-midi'].map((label,i)=>{const group=slots.filter(s=>(Number(s.startsAt.slice(11,13))<12)===(i===0));return group.length?'<h4>'+label+'</h4>'+slotButtons(group):'';}).join(''):'<p>Aucun créneau disponible. Essayez un autre médecin ou actualisez.</p>';
 }
@@ -325,6 +326,7 @@ async function recommendations(context) {
 }
 
 function confirmBooking(context, slot) {
+    if(new Date(slot.startsAt).getTime()<=Date.now()){notify('Ce créneau est déjà passé. Choisissez un autre créneau.');return;}
     if (state.user?.role !== 'PATIENT') {
         authenticate('PATIENT', { register: !state.user, after: () => confirmBooking(context, slot) });
         return;
