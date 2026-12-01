@@ -56,7 +56,7 @@ function renderPatients(accounts,available=true){
  if(!available){target.textContent="Comptes indisponibles.";return;}
  const patients=accounts.filter(a=>a.role==="PATIENT");
  if(!patients.length){target.textContent="Aucun patient inscrit.";return;}
- table("accounts",patients.map(a=>({...a,status:a.active?"Actif":"Désactivé"})),[["ID","id"],["Nom","name"],["Email","email"],["Statut","status"]]);
+ table("accounts",patients.map((a,i)=>({...a,displayNumber:i+1,status:a.active?"Actif":"Désactivé"})),[["N°","displayNumber"],["Nom","name"],["Email","email"],["Statut","status"]]);
  const t=target.querySelector("table"),th=document.createElement("th");th.textContent="Actions";t.tHead.rows[0].append(th);
  patients.forEach((patient,i)=>{
  const button=document.createElement("button");button.type="button";button.className="button secondary";button.textContent="Réinitialiser le mot de passe";
