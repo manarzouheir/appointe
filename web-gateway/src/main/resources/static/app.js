@@ -75,9 +75,7 @@ function navigation() {
         links += `<a href="#mes-rendez-vous"${page === 'mes-rendez-vous' ? ' aria-current="page"' : ''}>Mes rendez-vous</a>`;
     }
     if(user?.role==='PATIENT') links += `<a href="#assistant"${page==='assistant'?' aria-current="page"':''}>${icon('message-circle')} Assistant IA</a>`;
-    if (!user || user.role === 'DENTIST') {
-        links += `<a href="/dentist.html">Espace dentiste</a>`;
-    }
+
     links += user
         ? `<button class="button secondary" type="button" id="logout">${icon('log-out')} Déconnexion</button>`
         : `<button class="button secondary" type="button" id="login">${icon('user-round')} Connexion</button>`;
