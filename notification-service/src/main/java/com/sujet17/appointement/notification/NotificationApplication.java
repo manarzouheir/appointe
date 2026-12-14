@@ -58,6 +58,23 @@ public class NotificationApplication {
                 else if(minutes<=1440)add(user,prefix+":24h","Rappel : rendez-vous dans les 24 heures",detail);
             }
         }
+        // Synchroniser les offres en attente avec la cloche existante.
+        try {
+            Map[] waiting=appointments.get().uri("/internal/waiting-list")
+                .header("X-User",Long.toString(user)).header("X-Role",role)
+                .retrieve().body(Map[].class);
+            if(waiting!=null)for(Map w:waiting){
+                String status=String.valueOf(w.get("status"));
+                Object id=w.get("id");
+                if("OFFERED".equals(status)){
+                    String detail="Un créneau est libre pour le "+w.get("requested_date")+
+                        ". Confirmez votre réservation dans la rubrique Mes rendez-vous (15 minutes maximum).";
+                    add(user,"waitlist-offer-"+id,"Créneau disponible !",detail);
+                }
+            }
+        } catch(org.springframework.web.client.RestClientException ignored) {
+            // Une panne de la liste d'attente ne doit pas bloquer les rappels existants.
+        }
         return db.query("SELECT * FROM inbox WHERE patient_id=? ORDER BY created_at DESC LIMIT 100",(rs,i)->new Notice(rs.getString("event_key"),rs.getString("title"),rs.getString("detail"),rs.getObject("created_at",LocalDateTime.class),rs.getBoolean("seen")),user);
     }
     @PostMapping("/internal/notifications/read")
