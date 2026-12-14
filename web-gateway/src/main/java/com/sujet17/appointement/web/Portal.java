@@ -25,11 +25,13 @@ class Portal {
     private final RestClient appointments;
     private final RestClient doctors;
     private final RestClient assistant;
+    private final RestClient notifications;
 
     Portal(@Value("${app.identity-url}") String identityUrl,
            @Value("${app.appointment-url}") String appointmentUrl,
            @Value("${app.doctor-url}") String doctorUrl,
            @Value("${ASSISTANT_URL:http://127.0.0.1:8083}") String assistantUrl,
+           @Value("${NOTIFICATION_URL:http://127.0.0.1:8084}") String notificationUrl,
            @Value("${app.internal-key}") String key) {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3)).build());
@@ -37,6 +39,7 @@ class Portal {
         identity = client(factory, identityUrl, key);
         appointments = client(factory, appointmentUrl, key);
         doctors = client(factory, doctorUrl, key);
+        notifications = client(factory, notificationUrl, key);
         var aiFactory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         aiFactory.setReadTimeout(Duration.ofSeconds(65));
         assistant=client(aiFactory,assistantUrl,key);
@@ -116,6 +119,19 @@ class Portal {
         return forward(HttpMethod.GET, path, currentUser(request), null);
     }
 
+    @GetMapping("/notifications")
+    ResponseEntity<byte[]> notifications(HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return notifications.get().uri("/internal/notifications").header("X-User",Long.toString(user.id())).header("X-Role",user.role()).retrieve().toEntity(byte[].class);
+    }
+    @PostMapping("/notifications/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readNotifications(@RequestHeader("X-Portal-Request") String marker,HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        notifications.post().uri("/internal/notifications/read").header("X-User",Long.toString(user.id())).header("X-Role",user.role()).retrieve().toBodilessEntity();
+    }
     @GetMapping("/visits")
     ResponseEntity<byte[]> visits(HttpServletRequest request) {
         return forward(HttpMethod.GET, "/visits", requireUser(request), null);
