@@ -279,7 +279,7 @@ async function booking(dentist, visit = null) {
             if(state.booking!==context||context.phase!=='selection'||seq!==context.refresh)return;
             context.slots=slots.filter(s=>new Date(s.startsAt).getTime()>Date.now()&&s.startsAt.slice(0,10)>=today());
             const dates=[...new Set(context.slots.map(s=>s.startsAt.slice(0,10)))].sort();
-            if(!context.date) {context.date=dates[0]||'';context.month=(context.date||today()).slice(0,7);}
+            if(!context.date) {context.date=dates[0]||today();context.month=context.date.slice(0,7);}
             renderPatientCalendar(context);renderDay(context);
         }catch(e){if(state.booking===context&&context.phase==='selection'){context.slots=[];context.date='';renderPatientCalendar(context);byId('day-slots').textContent='Disponibilités indisponibles. Veuillez actualiser.';dialogError(e);}}
         finally{if(state.booking===context&&byId('booking-refresh'))byId('booking-refresh').disabled=false;}
