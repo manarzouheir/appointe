@@ -32,7 +32,7 @@ public class AssistantApplication {
     }
     public static void main(String[] args){SpringApplication.run(AssistantApplication.class,args);}
     record Question(long doctorId,String message,List<String> cities,List<String> specialties){}
-    record Answer(String reply,List<Slot> slots,boolean ai){}
+    record Answer(String reply,List<Slot> slots,boolean ai,String date){}
     record Intent(String city,String specialty,String date,String time,String reply,boolean ai){}
     record Generated(String response){}
     record Slot(long id,long dentistId,java.time.LocalDateTime startsAt,boolean booked){}
@@ -82,6 +82,6 @@ public class AssistantApplication {
             .filter(x->preference.isEmpty()||(preference.equals("matin")?x.startsAt().getHour()<12:x.startsAt().getHour()>=12))
             .filter(x->clock==null||(after?!x.startsAt().toLocalTime().isBefore(clock):before?!x.startsAt().toLocalTime().isAfter(clock):x.startsAt().toLocalTime().equals(clock)))
             .sorted(Comparator.comparing(Slot::startsAt)).limit(4).toList();
-        return new Answer(slots.isEmpty()?"Aucun créneau correspondant.":"Voici les créneaux disponibles.",slots,false);
+        return new Answer(slots.isEmpty()?"Aucun créneau correspondant.":"Voici les créneaux disponibles.",slots,false,date==null?null:date.toString());
     }
 }
