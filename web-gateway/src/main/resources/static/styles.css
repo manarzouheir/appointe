@@ -160,3 +160,6 @@ dialog::backdrop { background: rgb(17 42 66 / 48%); }
 .notification-item.unread{background:#edf6ff;border-left:4px solid #0f6cbd}
 .notification-item p{margin:6px 0;color:#334e68}
 .notification-item small{color:#52677b}
+
+/* Listes d'attente : respecte la charte graphique existante. */
+.waiting-list-panel{margin-top:20px}.waiting-list-panel h2{font-size:21px;margin-bottom:12px}.waiting-entry{border-top:1px solid var(--line);padding:15px 0}.waiting-entry strong{display:block;color:var(--navy);margin-bottom:5px}.waiting-entry p{font-size:14px;color:var(--muted);margin:6px 0 12px}.waiting-entry .button{margin-right:8px;margin-bottom:5px}.booking-calendar-grid button:not(:disabled){cursor:pointer}
