@@ -153,3 +153,10 @@ dialog::backdrop { background: rgb(17 42 66 / 48%); }
 }
 
 .booking-calendar-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}.booking-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}.booking-calendar-grid span{font-size:.8rem;color:#52677b}.booking-calendar-grid button{min-height:42px;border:1px solid #b9dec4;border-radius:8px;background:#e8f6ec;color:#24613b;font-weight:600;cursor:pointer}.booking-calendar-grid button:disabled{background:#edf0f3;color:#87929c;border-color:#e2e7eb;cursor:not-allowed}.booking-calendar-grid button[aria-pressed=true]:not(:disabled){background:#0f6cbd;color:white;border-color:#0f6cbd}.booking-legend{font-size:.85rem;color:#52677b;margin:12px 0}.booking-calendar-grid button:focus-visible{outline:2px solid #0f6cbd;outline-offset:2px}
+
+#notification-bell{position:relative}
+#notification-count:not([hidden]){background:#b42318;color:white;border-radius:999px;min-width:20px;padding:2px 5px;font-size:11px;text-align:center}
+.notification-item{padding:14px;margin-bottom:10px;border:1px solid #dce6ef;border-radius:10px;background:#fff}
+.notification-item.unread{background:#edf6ff;border-left:4px solid #0f6cbd}
+.notification-item p{margin:6px 0;color:#334e68}
+.notification-item small{color:#52677b}
