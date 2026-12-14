@@ -674,6 +674,14 @@ byId("ai-form").onsubmit=async e=>{
  aiBubble("Aucun médecin actif ne correspond à votre recherche"+(aiCriteria.specialty?" en "+aiCriteria.specialty:"")+(aiCriteria.city?" à "+aiCriteria.city:"")+". "+(cities.length?"Villes où ces médecins exercent : "+cities.join(", ")+".":"Spécialités enregistrées : "+(specialties.join(", ")||"aucune")+".")+" Vous pouvez choisir une autre spécialité ou ville.");
  return;
  }
+ const explicitDate=q.match(/\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)(?:\s+(\d{4}))?\b/);
+ if(explicitDate){
+   const months=["janvier","fevrier","mars","avril","mai","juin","juillet","aout","septembre","octobre","novembre","decembre"];
+   const year=Number(explicitDate[3]||today().slice(0,4)),month=months.indexOf(explicitDate[2])+1,day=Number(explicitDate[1]);
+   const parsed=new Date(Date.UTC(year,month-1,day));
+   if(parsed.getUTCMonth()!==month-1||parsed.getUTCDate()!==day){aiBubble("Cette date est invalide.");return;}
+   aiCriteria.date=parsed.toISOString().slice(0,10);
+ }
  const request=[aiCriteria.date,aiCriteria.time].filter(Boolean).join(" ")||"prochains créneaux";
  const results=await Promise.allSettled(matches.map(d=>api("/assistant",{method:"POST",body:{doctorId:Number(d.id),message:request}})));
  if(generation!==aiGeneration)return;
@@ -682,8 +690,35 @@ byId("ai-form").onsubmit=async e=>{
  ranked.forEach(({r,i})=>{if(r.status!=="fulfilled"){failed++;return;}const d=matches[i],slots=r.value.slots||[];if(!slots.length)return;count+=slots.length;aiBubble(d.name+" · "+d.specialty+" · "+d.city);
  for(const slot of slots){const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent=formatDateTime(slot.startsAt)+" · Réserver";b.onclick=()=>{if(generation!==aiGeneration)return;const context={dentist:d,visit:null,slots:[slot]};state.booking=context;confirmBooking(context,slot);};byId("ai-log").append(b);}
  });
- if(!count)aiBubble(failed?"Impossible de vérifier toutes les disponibilités. Réessayez.":"Aucun créneau libre pour ces critères. Essayez une autre date.");
- else aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
+ let offered=0;
+ const fullChecks=await Promise.allSettled(results.map(async(r,i)=>{
+   if(r.status!=="fulfilled"||r.value.slots?.length||!r.value.date)return null;
+   const d=matches[i],date=r.value.date;
+   const status=await api("/dentists/"+d.id+"/waiting-day?date="+encodeURIComponent(date));
+   return status.full?{d,date}:null;
+ }));
+ if(generation!==aiGeneration)return;
+ for(const check of fullChecks){
+   if(check.status==="rejected"){failed++;continue;}
+   if(!check.value)continue;
+   const {d,date}=check.value;offered++;
+   aiBubble(d.name+" : tous les créneaux du "+date.split("-").reverse().join("/")+" sont réservés. Souhaitez-vous rejoindre la liste d’attente ?");
+   const b=document.createElement("button");b.type="button";b.className="button secondary ai-slot";b.textContent="Rejoindre la liste d’attente";
+   b.onclick=async()=>{
+     if(generation!==aiGeneration||state.user?.role!=="PATIENT")return;
+     b.disabled=true;
+     try{
+       await api("/waiting-list",{method:"POST",body:{dentistId:Number(d.id),date}});
+       if(generation!==aiGeneration)return;
+       b.textContent="Inscription enregistrée";
+       aiBubble("Vous êtes inscrit(e). Vous recevrez une notification dans l’application si un créneau se libère.");
+     }catch(e){if(generation===aiGeneration){aiBubble(message(e));b.disabled=false;}}
+   };
+   byId("ai-log").append(b);
+ }
+ if(!count&&!offered)aiBubble(failed?"Impossible de vérifier toutes les disponibilités. Réessayez.":"Aucun créneau libre pour ces critères. Essayez une autre date.");
+ else if(count)aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
+ else aiBubble("Vous pouvez aussi choisir une autre date.");
  }catch(e){if(generation===aiGeneration)aiBubble(message(e));}finally{pending.remove();button.disabled=false;button.textContent="Envoyer";}
 };
 
