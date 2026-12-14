@@ -119,6 +119,37 @@ class Portal {
         return forward(HttpMethod.GET, path, currentUser(request), null);
     }
 
+
+    @GetMapping("/dentists/{id}/waiting-day")
+    ResponseEntity<byte[]> waitingDay(@PathVariable long id,@RequestParam String date,HttpServletRequest request) {
+        var uri=UriComponentsBuilder.fromPath("/dentists/{id}/waiting-day").queryParam("date",date).buildAndExpand(id).toUriString();
+        return forward(HttpMethod.GET,uri,currentUser(request),null);
+    }
+    @GetMapping("/waiting-list")
+    ResponseEntity<byte[]> waitingList(HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return forward(HttpMethod.GET,"/waiting-list",user,null);
+    }
+    @PostMapping("/waiting-list")
+    ResponseEntity<byte[]> joinWaiting(@RequestHeader("X-Portal-Request") String marker,@RequestBody byte[] body,HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return forward(HttpMethod.POST,"/waiting-list",user,body);
+    }
+    @PostMapping("/waiting-list/{id}/confirm")
+    ResponseEntity<byte[]> confirmWaiting(@RequestHeader("X-Portal-Request") String marker,@PathVariable long id,HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return forward(HttpMethod.POST,"/waiting-list/"+id+"/confirm",user,Map.of("patientName",user.name()));
+    }
+    @DeleteMapping("/waiting-list/{id}")
+    ResponseEntity<byte[]> leaveWaiting(@RequestHeader("X-Portal-Request") String marker,@PathVariable long id,HttpServletRequest request){
+        User user=requireUser(request);
+        if(!"PATIENT".equals(user.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return forward(HttpMethod.DELETE,"/waiting-list/"+id,user,null);
+    }
+
     @GetMapping("/notifications")
     ResponseEntity<byte[]> notifications(HttpServletRequest request){
         User user=requireUser(request);
