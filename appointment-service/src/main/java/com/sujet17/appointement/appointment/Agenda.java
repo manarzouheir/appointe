@@ -526,6 +526,7 @@ class Agenda {
         if (!activeDoctor(slot.dentistId())) throw error(HttpStatus.CONFLICT, "Ce médecin est indisponible.");
 
         if (!slot.startsAt().isAfter(now())
+                || database.queryForObject("SELECT count(*) FROM waiting_list WHERE offered_slot_id=? AND status='OFFERED'",Integer.class,slot.id())>0
                 || database.queryForObject(
                 """
                 SELECT COUNT(*) FROM appointments
