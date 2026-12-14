@@ -111,6 +111,14 @@ public class WaitingList {
         if(offers.isEmpty())throw conflict("Cette offre est expiree ou indisponible.");
         long slotId=((Number)offers.getFirst().get("offered_slot_id")).longValue();
         db.queryForList("SELECT id FROM slots WHERE id=? FOR UPDATE",Long.class,slotId);
+        offers=db.queryForList("""
+            SELECT w.offered_slot_id,s.starts_at FROM waiting_list w
+            JOIN slots s ON s.id=w.offered_slot_id
+            WHERE w.id=? AND w.patient_id=? AND w.status='OFFERED'
+              AND w.expires_at>CURRENT_TIMESTAMP AND s.starts_at>? AND NOT s.retired
+            FOR UPDATE OF w
+            """,id,patient,now());
+        if(offers.isEmpty())throw conflict("Cette offre vient d'expirer.");
         // Les contraintes uniques des rendez-vous restent la protection finale.
         if(db.queryForObject("SELECT count(*) FROM appointments WHERE active_slot=?",Integer.class,slotId)>0)
             throw conflict("Ce creneau est deja reserve.");
