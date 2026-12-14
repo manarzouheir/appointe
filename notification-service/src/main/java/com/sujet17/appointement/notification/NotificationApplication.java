@@ -1,76 +1,68 @@
 package com.sujet17.appointement.notification;
-import java.util.List;
-import java.security.MessageDigest;
+
+import java.util.*;
+import java.time.*;
 import java.nio.charset.StandardCharsets;
-import java.net.http.HttpClient;
-import java.time.Duration;
+import java.security.MessageDigest;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-@org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication
 @RestController
 public class NotificationApplication {
     private final RestClient appointments;
     private final String key;
-    private final RestClient identity;
-    private final org.springframework.jdbc.core.JdbcTemplate db;
-    private final org.springframework.mail.javamail.JavaMailSender mail;
-    private final boolean enabled;
-    private final String from;
-    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(NotificationApplication.class);
-    record Visit(long id,long patientId,long dentistId,java.time.LocalDateTime startsAt,String status){}
-    record Account(String email,boolean active){}
-
-    public NotificationApplication(@Value("${app.appointment-url}") String url,@Value("${app.internal-key}") String key, @Value("${app.identity-url}") String identityUrl, org.springframework.jdbc.core.JdbcTemplate db, org.springframework.mail.javamail.JavaMailSender mail, @Value("${app.mail.enabled}") boolean enabled, @Value("${app.mail.from}") String from){
-        this.key=key; this.db=db; this.mail=mail; this.enabled=enabled; this.from=from;
-        db.execute("CREATE TABLE IF NOT EXISTS sent_notifications (event_key VARCHAR(200) PRIMARY KEY, sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
-        var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+    private final JdbcTemplate db;
+    public NotificationApplication(@Value("${app.appointment-url}") String url,@Value("${app.internal-key}") String key,JdbcTemplate db){
+        this.key=key;this.db=db;
+        var factory=new org.springframework.http.client.JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(8));
         appointments=RestClient.builder().baseUrl(url).requestFactory(factory).defaultHeader("X-Internal-Key",key).build();
-        identity=RestClient.builder().baseUrl(identityUrl).requestFactory(factory).defaultHeader("X-Internal-Key",key).build();
+        db.execute("CREATE TABLE IF NOT EXISTS inbox (patient_id BIGINT, event_key VARCHAR(200), title VARCHAR(100), detail VARCHAR(500), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, seen BOOLEAN DEFAULT FALSE, PRIMARY KEY(patient_id,event_key))");
+        db.execute("CREATE TABLE IF NOT EXISTS visit_snapshot (patient_id BIGINT, visit_id BIGINT, signature VARCHAR(200), PRIMARY KEY(patient_id,visit_id))");
     }
     public static void main(String[] args){SpringApplication.run(NotificationApplication.class,args);}
+    record Visit(long id,long slotId,String dentist,LocalDateTime startsAt,String status){}
+    record Notice(String id,String title,String detail,LocalDateTime createdAt,boolean read){}
+    private void authorize(String supplied,String role){
+        if(!MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))||!"PATIENT".equals(role))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+    private void add(long user,String id,String title,String detail){
+        try{db.update("INSERT INTO inbox(patient_id,event_key,title,detail) VALUES(?,?,?,?)",user,id,title,detail);}
+        catch(org.springframework.dao.DuplicateKeyException ignored){}
+    }
     @GetMapping("/internal/notifications")
-    List<?> reminders(@RequestHeader("X-Internal-Key") String supplied,@RequestHeader("X-User") long user,@RequestHeader("X-Role") String role){
-        if(!MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))||!"PATIENT".equals(role))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        List<?> result=appointments.get().uri("/internal/reminders").header("X-User",Long.toString(user)).header("X-Role",role).retrieve().body(List.class);
-        return result==null?List.of():result;
-    }
-
-    @org.springframework.scheduling.annotation.Scheduled(fixedDelay=60000, initialDelay=15000)
-    public void sendReminders(){
-        if(!enabled || from.isBlank()) return;
-        try {
-            Visit[] visits=appointments.get().uri("/internal/admin/visits").header("X-Role","ADMIN").retrieve().body(Visit[].class);
-            if(visits==null)return;
-            var now=java.time.LocalDateTime.now(java.time.ZoneId.of("Africa/Casablanca"));
-            for(Visit v:visits){
-                if(!"CONFIRMED".equals(v.status()) || !v.startsAt().isAfter(now))continue;
-                try {
-                    long minutes=java.time.Duration.between(now,v.startsAt()).toMinutes();
-                    if(minutes<=60)send(v,"1h","Rappel : votre rendez-vous approche");
-                    else if(minutes<=1440)send(v,"24h","Rappel : votre rendez-vous dans les prochaines 24 heures");
-                }catch(Exception ex){LOG.warn("Notification non envoyée pour le rendez-vous {}",v.id());}
+    synchronized List<Notice> inbox(@RequestHeader("X-Internal-Key") String supplied,@RequestHeader("X-User") long user,@RequestHeader("X-Role") String role){
+        authorize(supplied,role);
+        Visit[] visits=appointments.get().uri("/internal/visits").header("X-User",Long.toString(user)).header("X-Role",role).retrieve().body(Visit[].class);
+        var now=LocalDateTime.now(ZoneId.of("Africa/Casablanca"));
+        if(visits!=null)for(Visit v:visits){
+            String signature=v.slotId()+":"+v.startsAt()+":"+v.status();
+            var old=db.queryForList("SELECT signature FROM visit_snapshot WHERE patient_id=? AND visit_id=?",String.class,user,v.id());
+            String detail=v.dentist()+" — "+v.startsAt().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy à HH:mm"));
+            String prefix=v.id()+":"+signature;
+            if(old.isEmpty()||!old.getFirst().equals(signature)){
+                if("CANCELLED".equals(v.status())&&!old.isEmpty())add(user,prefix,"Rendez-vous annulé",detail);
+                else if("CONFIRMED".equals(v.status())&&v.startsAt().isAfter(now))add(user,prefix,old.isEmpty()?"Rendez-vous confirmé":"Rendez-vous modifié",detail);
+                db.update("MERGE INTO visit_snapshot(patient_id,visit_id,signature) KEY(patient_id,visit_id) VALUES(?,?,?)",user,v.id(),signature);
             }
-        }catch(Exception ex){LOG.warn("Vérification des rappels indisponible");}
+            if("CONFIRMED".equals(v.status())&&v.startsAt().isAfter(now)){
+                long minutes=Duration.between(now,v.startsAt()).toMinutes();
+                if(minutes<=60)add(user,prefix+":1h","Rappel : rendez-vous dans une heure",detail);
+                else if(minutes<=1440)add(user,prefix+":24h","Rappel : rendez-vous dans les 24 heures",detail);
+            }
+        }
+        return db.query("SELECT * FROM inbox WHERE patient_id=? ORDER BY created_at DESC LIMIT 100",(rs,i)->new Notice(rs.getString("event_key"),rs.getString("title"),rs.getString("detail"),rs.getObject("created_at",LocalDateTime.class),rs.getBoolean("seen")),user);
     }
-    private void send(Visit v,String type,String subject){
-        String event=v.id()+":"+v.startsAt()+":"+type;
-        if(db.queryForObject("SELECT COUNT(*) FROM sent_notifications WHERE event_key=?",Integer.class,event)>0)return;
-        Account a=identity.get().uri("/internal/accounts/{id}/session",v.patientId()).retrieve().body(Account.class);
-        if(a==null||!a.active()||a.email()==null||a.email().endsWith("@demo.test"))return;
-        var msg=new org.springframework.mail.SimpleMailMessage();
-        msg.setFrom(from);msg.setTo(a.email());msg.setSubject("Appointe - "+subject);
-        msg.setText("Bonjour, votre rendez-vous est prévu le "+v.startsAt().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy à HH:mm"))+" (heure du Maroc). Consultez votre espace Appointe pour les détails.");
-        mail.send(msg);
-        db.update("INSERT INTO sent_notifications(event_key) VALUES (?)",event);
+    @PostMapping("/internal/notifications/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void read(@RequestHeader("X-Internal-Key") String supplied,@RequestHeader("X-User") long user,@RequestHeader("X-Role") String role){
+        authorize(supplied,role);db.update("UPDATE inbox SET seen=TRUE WHERE patient_id=?",user);
     }
 }
