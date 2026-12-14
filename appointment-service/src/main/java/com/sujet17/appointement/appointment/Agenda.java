@@ -23,16 +23,19 @@ class Agenda {
             ZoneId.of("Africa/Casablanca");
 
     private final JdbcTemplate database;
+    private final WaitingList waitingList;
     private final RestClient doctors;
     private final RestClient identity;
 
     Agenda(
             JdbcTemplate database,
+            WaitingList waitingList,
             @Value("${app.doctor-url}") String url,
             @Value("${app.identity-url}") String identityUrl,
             @Value("${app.internal-key}") String key
     ) {
         this.database = database;
+        this.waitingList = waitingList;
 
         var factory = new JdkClientHttpRequestFactory(
                 java.net.http.HttpClient.newBuilder()
@@ -185,6 +188,9 @@ class Agenda {
                         WHERE a.active_slot = s.id
                     )
                     AND NOT EXISTS (
+                        SELECT 1 FROM waiting_list w WHERE w.offered_slot_id=s.id AND w.status='OFFERED'
+                    )
+                    AND NOT EXISTS (
                         SELECT 1 FROM appointments a
                         WHERE a.patient_id = ?
                         AND a.active_start = s.starts_at
@@ -322,6 +328,7 @@ class Agenda {
         }
 
         if (!slot.startsAt().isAfter(now())
+                || database.queryForObject("SELECT count(*) FROM waiting_list WHERE offered_slot_id=? AND status='OFFERED'",Integer.class,slot.id())>0
                 || database.queryForObject(
                 """
                 SELECT COUNT(*) FROM appointments
@@ -337,6 +344,8 @@ class Agenda {
             );
         }
 
+        if (database.queryForObject("SELECT count(*) FROM waiting_list WHERE offered_slot_id=? AND status='OFFERED'",Integer.class,slotId)>0)
+            throw error(HttpStatus.CONFLICT,"Ce créneau est proposé à un patient en attente.");
         database.update(
                 "UPDATE slots SET retired = TRUE WHERE id = ?",
                 slotId
@@ -406,6 +415,7 @@ class Agenda {
                     slot.startsAt(),
                     appointmentId
             );
+            waitingList.offer(visit.slotId());
 
         } catch (DuplicateKeyException exception) {
             throw error(
@@ -423,7 +433,7 @@ class Agenda {
             long patient,
             long appointmentId
     ) {
-        editableVisit(patient, appointmentId);
+        Visit visit=editableVisit(patient, appointmentId);
 
         database.update(
                 """
@@ -433,6 +443,7 @@ class Agenda {
                 """,
                 appointmentId
         );
+        waitingList.offer(visit.slotId());
     }
 
     // Verrouillage du créneau pendant la réservation
