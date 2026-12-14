@@ -344,8 +344,6 @@ class Agenda {
             );
         }
 
-        if (database.queryForObject("SELECT count(*) FROM waiting_list WHERE offered_slot_id=? AND status='OFFERED'",Integer.class,slotId)>0)
-            throw error(HttpStatus.CONFLICT,"Ce créneau est proposé à un patient en attente.");
         database.update(
                 "UPDATE slots SET retired = TRUE WHERE id = ?",
                 slotId
