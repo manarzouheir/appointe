@@ -133,10 +133,16 @@ public class WaitingList {
     public void cancel(long patient,long id){
         List<Map<String,Object>> items=db.queryForList("""
             SELECT status,offered_slot_id FROM waiting_list WHERE id=? AND patient_id=?
-              AND status IN ('WAITING','OFFERED') FOR UPDATE
+              AND status IN ('WAITING','OFFERED')
             """,id,patient);
         if(items.isEmpty())throw conflict("Cette inscription ne peut plus etre annulee.");
         Object slot=items.getFirst().get("offered_slot_id");
+        if(slot!=null)db.queryForList("SELECT id FROM slots WHERE id=? FOR UPDATE",Long.class,((Number)slot).longValue());
+        items=db.queryForList("""
+            SELECT status,offered_slot_id FROM waiting_list WHERE id=? AND patient_id=?
+              AND status IN ('WAITING','OFFERED') FOR UPDATE
+            """,id,patient);
+        if(items.isEmpty())throw conflict("Cette inscription ne peut plus etre annulee.");
         db.update("UPDATE waiting_list SET status='CANCELLED' WHERE id=?",id);
         if(slot!=null)offer(((Number)slot).longValue());
     }
