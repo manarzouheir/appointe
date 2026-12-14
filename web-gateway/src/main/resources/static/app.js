@@ -76,10 +76,13 @@ function navigation() {
     }
     if(user?.role==='PATIENT') links += `<a href="#assistant"${page==='assistant'?' aria-current="page"':''}>${icon('message-circle')} Assistant IA</a>`;
 
+    if(user?.role==='PATIENT') links += `<button class="button secondary" id="notification-bell" type="button" aria-label="Notifications">${icon('bell')} <span id="notification-count" hidden>0</span></button>`;
     links += user
         ? `<button class="button secondary" type="button" id="logout">${icon('log-out')} Déconnexion</button>`
         : `<button class="button secondary" type="button" id="login">${icon('user-round')} Connexion</button>`;
     byId('main-nav').innerHTML = links;
+    byId('notification-bell')?.addEventListener('click',openNotifications);
+    refreshNotifications();
     byId('login')?.addEventListener('click', () => authenticate('PATIENT'));
     byId('logout')?.addEventListener('click', async () => {
         try {
@@ -620,3 +623,27 @@ byId("ai-form").onsubmit=async e=>{
  else aiBubble("Choisissez un créneau pour confirmer votre réservation."+ (failed?" Certains médecins n’ont pas pu être vérifiés.":""));
  }catch(e){if(generation===aiGeneration)aiBubble(message(e));}finally{pending.remove();button.disabled=false;button.textContent="Envoyer";}
 };
+
+async function refreshNotifications(){
+    const owner=state.user?.id;
+    if(state.user?.role!=='PATIENT'||!byId('notification-count'))return;
+    try{
+        const notices=await api('/notifications');
+        if(state.user?.id!==owner)return;
+        const count=byId('notification-count');
+        if(count){const n=notices.filter(x=>!x.read).length;count.textContent=n;count.hidden=!n;}
+    }catch(e){/* Notification outage must not block bookings. */}
+}
+async function openNotifications(){
+    const owner=state.user?.id;
+    try{
+        const notices=await api('/notifications');
+        if(state.user?.id!==owner)return;
+        openDialog('Notifications','Vos confirmations et rappels de rendez-vous.',
+            notices.length?notices.map(n=>`<article class="notification-item ${n.read?'':'unread'}"><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.detail)}</p><small>${escapeHtml(formatDateTime(n.createdAt))}</small></article>`).join('')+'<button id="notifications-read" class="button primary" type="button">Tout marquer comme lu</button>':'<p class="empty">Aucune notification.</p>');
+        byId('notifications-read')?.addEventListener('click',async()=>{
+            try{await api('/notifications/read',{method:'POST'});await refreshNotifications();await openNotifications();}catch(e){notify(message(e));}
+        });
+    }catch(e){notify(message(e));}
+}
+setInterval(refreshNotifications,15000);
