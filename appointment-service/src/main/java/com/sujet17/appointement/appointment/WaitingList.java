@@ -92,7 +92,7 @@ public class WaitingList {
              AND w.status='WAITING'
              AND NOT EXISTS(SELECT 1 FROM appointments a WHERE a.patient_id=w.patient_id
                 AND a.active_start=?)
-             ORDER BY w.created_at,w.id LIMIT 1 FOR UPDATE
+             ORDER BY w.created_at,w.id LIMIT 1 FOR UPDATE OF w
             """,Long.class,slot.get("dentist_id"),((LocalDateTime)slot.get("starts_at")).toLocalDate(),slot.get("starts_at"));
         if(!eligible.isEmpty()) db.update("""
              UPDATE waiting_list SET status='OFFERED',offered_slot_id=?,
