@@ -538,7 +538,7 @@ byId("ai-close").onclick=()=>{location.hash="accueil";};
 
 const aiNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const aiCityGroups=[["casa","casablanca","dar beida","dar el beida"],["fes","fez"],["marrakech","marrakesh","kech"],["tanger","tangier"],["tetouan","tetuan"],["meknes","meknes"],["rabat","rbat"],["agadir"],["oujda"],["kenitra","knitra"],["sale"],["temara"],["mohammedia"],["el jadida","jadida"],["safi"],["beni mellal"],["khouribga"],["nador"],["al hoceima","hoceima"],["larache"],["ksar el kebir"],["settat"],["berrechid"],["taza"],["essaouira"],["ouarzazate"],["errachidia"],["ifrane"],["azrou"],["chefchaouen","chaouen"],["asilah"],["martil"],["fnideq"],["mdiq","m diq"],["dakhla"],["laayoune"],["guelmim"],["taroudant"],["tiznit"],["tinghir"],["zagora"],["midelt"],["sidi kacem"],["sidi slimane"],["khemisset"],["taourirt"],["berkane"],["fquih ben salah"],["azilal"],["youssoufia"],["chichaoua"],["bouznika"],["benslimane"],["skhirat"],["sidi ifni"],["tan tan"],["smara"]];
-const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","dentaire","medecine dentaire","chirurgie dentaire","chirurgien dentiste","omnipratique","odontologie","odontologue"],["cardio","cardiologie","cardiologue"],["dermato","dermatologie","dermatologue"],["pediatre","pediatrie","pedia"],["gyneco","gynecologie","gynecologue"],["ophtalmo","ophtalmologie","ophtalmologue"],["orl","oto rhino laryngologie"],["generaliste","medecine generale","medecin generaliste"],["neuro","neurologie","neurologue"],["gastro","gastro enterologie","gastro enterologue"],["rhumato","rhumatologie","rhumatologue"],["orthopedie","orthopediste"]];
+const aiSpecialtyGroups=[["ortho","orthodontie","orthodontiste","orthodont"],["paro","parodontie","parodontiste","parodontologie","parodontologue"],["endo","endodontie","endodontiste"],["pedo","pedodontie","pedodontiste","dentiste enfant"],["implanto","implantologie","implantologue"],["dentiste","dentisterie","dentaire","medecine dentaire","chirurgie dentaire","chirurgien dentiste","omnipratique","odontologie","odontologue"],["cardio","cardiologie","cardiologue"],["dermato","dermatologie","dermatologue","derma","dermat"],["pediatre","pediatrie","pedia"],["gyneco","gynecologie","gynecologue"],["ophtalmo","ophtalmologie","ophtalmologue"],["orl","oto rhino laryngologie"],["generaliste","medecine generale","medecin generaliste"],["neuro","neurologie","neurologue"],["gastro","gastro enterologie","gastro enterologue"],["rhumato","rhumatologie","rhumatologue"],["orthopedie","orthopediste"]];
 const aiWords=s=>aiNorm(s).replace(/[^a-z0-9]+/g," ").trim();
 const aiHas=(s,w)=>(" "+aiWords(s)+" ").includes(" "+aiWords(w)+" ");
 const aiGroup=s=>aiSpecialtyGroups.find(g=>g.some(w=>aiHas(s,w)));
@@ -574,7 +574,7 @@ byId("ai-form").onsubmit=async e=>{
  const mentionedCity=aiCityGroups.find(g=>g.some(w=>aiHas(q,w)));
  if(mentionedCity){aiCriteria.city=doctors.find(d=>mentionedCity.some(w=>aiHas(d.city,w)))?.city||mentionedCity[0];recognized=true;}
  const mentionedSpecialty=aiGroup(q);
- if(mentionedSpecialty&&!specialtyRecognized&&!aiSpecialtyGroups.slice(0,6).includes(mentionedSpecialty)){aiCriteria.specialty=mentionedSpecialty[1]||mentionedSpecialty[0];specialtyRecognized=true;recognized=true;delete aiCriteria.name;}
+ if(mentionedSpecialty&&!aiSpecialtyGroups.slice(0,6).includes(mentionedSpecialty)){aiCriteria.specialty=mentionedSpecialty[1]||mentionedSpecialty[0];specialtyRecognized=true;recognized=true;delete aiCriteria.name;}
  if(specialtyRecognized&&!aiHas(q,aiCriteria.name||"__none__"))delete aiCriteria.name;
  if(!intent?.date&&/demain|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{4}-\d{2}-\d{2}/.test(q))aiCriteria.date=question;
  if(!intent?.time&&/matin|soir|apres.midi|\d{1,2}\s*h|\d{1,2}:\d{2}/.test(q))aiCriteria.time=question;
@@ -584,7 +584,7 @@ byId("ai-form").onsubmit=async e=>{
  if(generation!==aiGeneration)return;
  if(intent?.ai){
  if(intent.city)aiCriteria.city=intent.city;
- if(intent.specialty)aiCriteria.specialty=intent.specialty;
+ if(intent.specialty&&!specialtyRecognized)aiCriteria.specialty=intent.specialty;
  if(intent.date)aiCriteria.date=intent.date;
  if(intent.time)aiCriteria.time=intent.time;
  if(!aiCriteria.specialty&&!aiCriteria.city&&intent.reply&&!intent.city&&!intent.specialty&&!intent.date&&!intent.time&&!aiCityGroups.some(g=>g.some(w=>aiHas(q,w)))&&!/\b(dentaire|dentiste|dentisterie|dents|odontologie)\b/.test(q)){aiBubble(intent.reply);return;}
