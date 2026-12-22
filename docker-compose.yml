@@ -1,0 +1,139 @@
+name: appointe
+
+x-common-env: &common-env
+  INTERNAL_BIND: "0.0.0.0"
+  EUREKA_URL: http://discovery-server:8761/eureka/
+  INTERNAL_KEY: ${INTERNAL_KEY}
+  DB_USER: postgres
+  DB_PASSWORD: ${DB_PASSWORD}
+
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: appointe-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  discovery-server:
+    build:
+      context: .
+      args:
+        SERVICE: discovery-server
+    ports:
+      - "8761:8761"
+    environment:
+      <<: *common-env
+
+  identity-service:
+    build:
+      context: .
+      args:
+        SERVICE: identity-service
+    environment:
+      <<: *common-env
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity_db
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+
+  doctor-service:
+    build:
+      context: .
+      args:
+        SERVICE: doctor-service
+    environment:
+      <<: *common-env
+      DOCTOR_DB_URL: jdbc:postgresql://postgres:5432/doctor_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+
+  appointment-service:
+    build:
+      context: .
+      args:
+        SERVICE: appointment-service
+    environment:
+      <<: *common-env
+      APPOINTMENT_DB_URL: jdbc:postgresql://postgres:5432/appointment_db
+      IDENTITY_URL: http://identity-service:8081
+      DOCTOR_URL: http://doctor-service:8085
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+      identity-service:
+        condition: service_started
+      doctor-service:
+        condition: service_started
+
+  assistant-service:
+    build:
+      context: .
+      args:
+        SERVICE: assistant-service
+    environment:
+      <<: *common-env
+      APPOINTMENT_URL: http://appointment-service:8082
+    depends_on:
+      - discovery-server
+      - appointment-service
+
+  notification-service:
+    build:
+      context: .
+      args:
+        SERVICE: notification-service
+    environment:
+      <<: *common-env
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      APPOINTMENT_URL: http://appointment-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+
+  web-gateway:
+    build:
+      context: .
+      args:
+        SERVICE: web-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      <<: *common-env
+      IDENTITY_URL: http://identity-service:8081
+      APPOINTMENT_URL: http://appointment-service:8082
+      DOCTOR_URL: http://doctor-service:8085
+      ASSISTANT_URL: http://assistant-service:8083
+      NOTIFICATION_URL: http://notification-service:8084
+    depends_on:
+      - discovery-server
+      - identity-service
+      - appointment-service
+      - doctor-service
+      - assistant-service
+      - notification-service
+
+volumes:
+  postgres-data:

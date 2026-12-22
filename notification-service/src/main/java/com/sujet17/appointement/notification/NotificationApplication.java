@@ -50,7 +50,13 @@ public class NotificationApplication {
             if(old.isEmpty()||!old.getFirst().equals(signature)){
                 if("CANCELLED".equals(v.status())&&!old.isEmpty())add(user,prefix,"Rendez-vous annulé",detail);
                 else if("CONFIRMED".equals(v.status())&&v.startsAt().isAfter(now))add(user,prefix,old.isEmpty()?"Rendez-vous confirmé":"Rendez-vous modifié",detail);
-                db.update("MERGE INTO visit_snapshot(patient_id,visit_id,signature) KEY(patient_id,visit_id) VALUES(?,?,?)",user,v.id(),signature);
+                db.update("""
+    INSERT INTO visit_snapshot
+        (patient_id, visit_id, signature)
+    VALUES (?, ?, ?)
+    ON CONFLICT (patient_id, visit_id)
+    DO UPDATE SET signature = EXCLUDED.signature
+    """, user, v.id(), signature);
             }
             if("CONFIRMED".equals(v.status())&&v.startsAt().isAfter(now)){
                 long minutes=Duration.between(now,v.startsAt()).toMinutes();
