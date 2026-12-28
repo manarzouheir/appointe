@@ -18,6 +18,12 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp clean verify
+      - name: Rapport de couverture JaCoCo (identité)
+        uses: actions/upload-artifact@v4
+        with:
+          name: couverture-identity
+          path: identity-service/target/site/jacoco/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
