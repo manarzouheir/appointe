@@ -3,3 +3,8 @@ data/
 .idea/
 *.iml
 services/
+.env
+.env.*
+*.tfstate*
+.terraform/
+.DS_Store

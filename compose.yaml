@@ -1,0 +1,44 @@
+name: ak-dental
+x-common: &common
+  INTERNAL_KEY: ${INTERNAL_KEY:?Créer le fichier .env avant de démarrer}
+  DEMO_ACCOUNTS: "true"
+x-internal: &internal
+  <<: *common
+  INTERNAL_BIND: 0.0.0.0
+  DATA_DIR: /data
+services:
+  identity-service:
+    build: ./identity-service
+    environment: *internal
+    volumes: [identity:/data]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8081"]
+      interval: 5s
+      retries: 20
+  appointment-service:
+    build: ./appointment-service
+    environment: *internal
+    volumes: [appointments:/data]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8082"]
+      interval: 5s
+      retries: 20
+  web-gateway:
+    build: ./web-gateway
+    environment:
+      <<: *common
+      IDENTITY_URL: http://identity-service:8081
+      APPOINTMENT_URL: http://appointment-service:8082
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      appointment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      retries: 20
+volumes:
+  identity:
+  appointments:
