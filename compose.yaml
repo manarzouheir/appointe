@@ -8,6 +8,7 @@ x-internal: &internal
   DATA_DIR: /data
 services:
   identity-service:
+   # Construction de l'image Docker
     build: ./identity-service
     environment: *internal
     volumes: [identity:/data]
@@ -17,8 +18,12 @@ services:
       retries: 20
   appointment-service:
     build: ./appointment-service
+    
+    # Configuration des variables d'environnement
     environment: *internal
+     # Persistance des données
     volumes: [appointments:/data]
+     # Vérification de la disponibilité du service
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8082"]
       interval: 5s
